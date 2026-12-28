@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.PORT) || 8080;
 const site = path.join(path.dirname(fileURLToPath(import.meta.url)), "docs");
-const types = { ".html": "text/html; charset=utf-8", ".mp3": "audio/mpeg", ".json": "application/json" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mp3": "audio/mpeg", ".json": "application/json" };
 
 http.createServer(async (req, res) => {
   try {

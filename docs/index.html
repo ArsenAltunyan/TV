@@ -22,26 +22,27 @@
 <body>
 <div id="list"><h1>Мэт Армстронг на русском</h1><div id="cards"></div><p id="msg"></p></div>
 <div id="watch"><div id="player"></div><div id="info"></div></div>
-<audio id="voice" preload="auto"></audio>
+<script src="voice.js?v=2"></script>
 
 <!-- Plain ES5: older Samsung TV browsers do not understand newer syntax. -->
 <script>
 var VIDEOS = [
   { id: 'P_o7oCMUXiM', title: 'Mat Armstrong MK2: Lamborghini' },
-  { id: '3TRskPY8U1E', title: 'Mat Armstrong: двигатели яхты' }
+  { id: '3TRskPY8U1E', title: 'Mat Armstrong: двигатели яхты' },
+  { id: 'P_o7oCMUXiM', title: 'Проверка: только видео, без перевода', silent: true }
 ];
 var ORIGINAL_VOLUME = 12;   // percent, original sound under the translation
-var MAX_DRIFT = 0.6;        // seconds before the voice is moved to match the video
 var OK = 13, LEFT = 37, UP = 38, RIGHT = 39, DOWN = 40;
 var BACK = [8, 27, 461, 10009], PLAY_PAUSE = [32, 10252], PLAY = 415, PAUSE = 19;
 
-var voice = document.getElementById('voice');
+var voice = new Voice();
 var info = document.getElementById('info');
 var watch = document.getElementById('watch');
 var cards = document.getElementById('cards');
 var msg = document.getElementById('msg');
 var player = null, apiReady = false, watching = false, focused = 0;
-var voiceError = '', fixes = 0, lastVideo = -1, frozen = 0, infoUntil = 0;
+var current = null, playerError = '', lastVideo = -1, frozen = 0, states = '';
+var version = (navigator.userAgent.match(/Tizen [\d.]+|Chrome\/\d+/g) || ['?']).join(', ');
 
 function onYouTubeIframeAPIReady() { apiReady = true; }
 
@@ -62,39 +63,31 @@ function focusCard(i) {
   cards.children[focused].focus();
 }
 
-function startVoice() {
-  var p = voice.play();
-  if (p && p.then) p.then(function () { voiceError = ''; }, function (e) {
-    if (e.name !== 'AbortError') voiceError = e.name;
-  });
-}
-
 function open(v) {
   if (!apiReady) { msg.innerHTML = 'Плеер YouTube ещё загружается, нажмите ещё раз.'; return; }
-  watching = true; voiceError = ''; fixes = 0; lastVideo = -1; frozen = 0;
-  infoUntil = Date.now() + 60000;
+  watching = true; current = v; playerError = ''; lastVideo = -1; frozen = 0; states = '';
   watch.style.display = 'block';
-  voice.src = 'audio/' + v.id + '.mp3';
-  voice.volume = 1;
-  voice.load();
-  // Start inside the button press, otherwise the browser may block the sound later.
-  startVoice();
+  document.body.style.overflow = 'hidden';
+  // Inside the button press, otherwise the browser may block the sound later.
+  if (!v.silent) { voice.unlock(); voice.open('audio/' + v.id + '.mp3'); }
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, fs: 0 },
     events: {
       onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); },
-      onError: function (e) { voiceError = 'YouTube error ' + e.data; infoUntil = Infinity; }
+      onStateChange: function (e) { states = (states + ' ' + e.data).slice(-30); },
+      onError: function (e) { playerError = 'YouTube ' + e.data; }
     }
   });
 }
 
 function close() {
   watching = false;
-  voice.pause();
+  voice.close();
   if (player && player.destroy) player.destroy();
   player = null;
   watch.style.display = 'none';
+  document.body.style.overflow = '';
   focusCard(focused);
 }
 
@@ -115,25 +108,17 @@ setInterval(function () {
   var running = state === 1 && t > 0 && frozen < 3;
 
   if (running && player.getVolume() !== ORIGINAL_VOLUME) player.setVolume(ORIGINAL_VOLUME);
-  var drift = voice.currentTime - t;
-  if (!running) {
-    if (!voice.paused) voice.pause();
-  } else if (voice.readyState > 0 && !(voice.duration && t >= voice.duration)) {
-    if (Math.abs(drift) > MAX_DRIFT) { voice.currentTime = t; fixes++; }
-    if (voice.paused) startVoice();
-  }
+  if (!current.silent) voice.follow(t, running);
 
-  info.style.display = Date.now() < infoUntil || voiceError ? 'block' : 'none';
+  var err = playerError || (current.silent ? '' : voice.error);
   info.innerHTML = '';
   info.appendChild(document.createTextNode(
     'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
-    'Перевод: ' + (voice.paused ? 'стоит' : 'идёт') + ', ' + voice.currentTime.toFixed(1) + ' с\n' +
-    'Подстроек звука: ' + fixes + '\n' +
-    'Громкость оригинала: ' + player.getVolume() + '%' +
-    (voiceError ? '\nОшибка: ' + voiceError : '')));
+    'Перевод: ' + (current.silent ? 'выключен' : (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state()) + '\n' +
+    'Подстроек: ' + voice.fixes + ', оригинал: ' + player.getVolume() + '%\n' +
+    'Состояния:' + states + '\n' + version + ', версия 2' +
+    (err ? '\nОшибка: ' + err : '')));
 }, 250);
-
-voice.onerror = function () { if (watching) voiceError = 'файл перевода не открылся'; };
 
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
@@ -142,6 +127,7 @@ document.addEventListener('keydown', function (e) {
     if (k === RIGHT || k === DOWN) { focusCard(focused + 1); e.preventDefault(); }
     return;
   }
+  voice.unlock();
   if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(); return; }
   if (!player || !player.getPlayerState) return;
   if (k === OK || PLAY_PAUSE.indexOf(k) >= 0) toggle();
@@ -149,7 +135,6 @@ document.addEventListener('keydown', function (e) {
   else if (k === PAUSE) player.pauseVideo();
   else if (k === LEFT) seek(-15);
   else if (k === RIGHT) seek(15);
-  else if (k === UP || k === DOWN) infoUntil = Date.now() + 15000;
   else return;
   e.preventDefault();
 });
