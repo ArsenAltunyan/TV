@@ -20,6 +20,6 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: worker
           secrets: |
-            GITHUB_DISPATCH_TOKEN
+            TV_DISPATCH_TOKEN
         env:
-          GITHUB_DISPATCH_TOKEN: ${{ secrets.GITHUB_DISPATCH_TOKEN }}
+          TV_DISPATCH_TOKEN: ${{ secrets.TV_DISPATCH_TOKEN }}

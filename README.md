@@ -8,7 +8,7 @@ Clicking a video first checks for a cached Russian voice-over. If one is missing
 
 1. Create a Cloudflare account and enable its `workers.dev` subdomain.
 2. Create a Cloudflare API token that can deploy Workers in that account. Find the account ID in the Cloudflare dashboard. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub repository Actions secrets.
-3. Create a **fine-grained GitHub personal access token** scoped only to `ArsenAltunyan/TV`, with **Actions: Read and write**. Add it as the repository Actions secret `GITHUB_DISPATCH_TOKEN`. The TV page never receives this token.
+3. Create a **fine-grained GitHub personal access token** scoped only to `ArsenAltunyan/TV`, with **Actions: Read and write**. Add it as the repository Actions secret `TV_DISPATCH_TOKEN`. The TV page never receives this token.
 4. Add the repository Actions variable `ENABLE_TRANSLATE_WORKER` with value `true`. Run **Actions → Deploy translation gateway → Run workflow**. Its deployment output gives a URL like `https://tv-translate-api.<your-subdomain>.workers.dev`.
 5. Add that full URL as the repository Actions variable `TRANSLATE_API_URL`. Enable **Actions → Update TV catalog or requested translation** (it was disabled while batch translation was stopped), run it with `video_id` empty, and set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
 

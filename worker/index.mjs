@@ -22,12 +22,12 @@ function json(value, status = 200) {
 }
 
 async function github(path, env, options = {}) {
-  if (!env.GITHUB_DISPATCH_TOKEN) throw new Error("GitHub dispatch token is not configured");
+  if (!env.TV_DISPATCH_TOKEN) throw new Error("GitHub dispatch token is not configured");
   const response = await fetch(path, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${env.GITHUB_DISPATCH_TOKEN}`,
+      Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}`,
       "X-GitHub-Api-Version": "2026-03-10",
       ...options.headers
     }

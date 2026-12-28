@@ -5,7 +5,7 @@ import worker from "./index.mjs";
 const videoId = "P_o7oCMUXiM";
 const origin = "https://arsenaltunyan.github.io";
 const endpoint = `https://tv-translate-api.example.workers.dev/translate?id=${videoId}`;
-const env = { GITHUB_DISPATCH_TOKEN: "test-token" };
+const env = { TV_DISPATCH_TOKEN: "test-token" };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 
 test("one click dispatches only the selected catalog video", async () => {
