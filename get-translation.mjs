@@ -1,10 +1,10 @@
-// Gets the Russian voice-over for one YouTube video, only through the VOT proxy.
+// Gets the Russian voice-over for one YouTube video. Source audio comes from Apify.
 // Usage: node get-translation.mjs <videoId> [sourceLang]
-import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { createProcessingContext, processUrl } from "./node_modules/vot-cli/dist/processor.js";
+import { downloadApifyAudio } from "./apify-audio.mjs";
 
 const WORKER = process.env.VOT_WORKER || "vot-worker.kload.workers.dev";
 const YANDEX_AUDIO = "https://vtrans.s3-private.mds.yandex.net/tts/prod/";
@@ -16,21 +16,17 @@ if (!/^[\w-]{11}$/.test(videoId || "")) {
   console.error("Usage: node get-translation.mjs <videoId> [sourceLang]");
   process.exit(1);
 }
+const apifyToken = process.env.APIFY_TOKEN;
+if (!apifyToken) throw new Error("Set APIFY_TOKEN before requesting a translation");
 
-const cli = path.join(root, "node_modules/vot-cli/dist/index.js");
-const { stdout } = await promisify(execFile)(process.execPath, [
-  cli, "--json", "--preview",
-  `--worker-host=${WORKER}`, `--lang=${lang}`, "--reslang=ru",
-  `https://www.youtube.com/watch?v=${videoId}`
-], {
-  timeout: 25 * 60_000,
-  // vot-cli looks for yt-dlp on PATH; it sends the audio when Yandex asks for it.
-  env: { ...process.env, PATH: path.join(root, "tools") + path.delimiter + process.env.PATH }
-}).catch((err) => {
-  throw new Error(`vot-cli failed: ${err.stderr || err.message}`);
-});
-
-const { url } = JSON.parse(stdout).results[0];
+const context = await createProcessingContext({ "worker-host": WORKER, lang, reslang: "ru", preview: true });
+// vot-cli has no audio-source option. Its processing context lets us replace only
+// the source stream while preserving its translation and upload protocol.
+context.ytDlpSupported = true;
+context.downloadAudio = (url) => downloadApifyAudio(url, apifyToken);
+const result = await processUrl(`https://www.youtube.com/watch?v=${videoId}`, context);
+if (result.status !== "success") throw new Error(`Translation failed: ${result.error}`);
+const { url } = result;
 // Never fall back to a direct download: that would expose this IP to Yandex.
 if (!url?.startsWith(YANDEX_AUDIO)) {
   throw new Error(`Unexpected audio host, not downloading: ${url && new URL(url).host}`);
