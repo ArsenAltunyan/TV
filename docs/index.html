@@ -5,142 +5,222 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
-<title>Проверка телевизора</title>
+<title>Мэт Армстронг на русском</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #101214; color: #f2f2f0; font: 26px/1.35 Arial, sans-serif; }
-  #list { padding: 40px 5%; }
-  h1 { margin: 0 0 28px; font-size: 40px; }
-  .card { display: inline-block; vertical-align: top; width: 44%; margin: 0 3% 24px 0; padding: 0; border: 6px solid #2a2e33; border-radius: 10px; background: #1b1e22; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .card img { display: block; width: 100%; }
-  .card span { display: block; padding: 16px 20px; }
-  .card:focus, .card:hover { border-color: #ffc83d; outline: none; }
-  #watch { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #101719; color: #f7f4eb; font: 24px/1.35 Arial, sans-serif; }
+  body { background: linear-gradient(145deg, #172124 0, #101719 430px); }
+  #list { max-width: 1600px; margin: auto; padding: 38px 5% 80px; }
+  .topline { color: #d5a85a; font-size: 18px; font-weight: bold; letter-spacing: .18em; text-transform: uppercase; }
+  h1 { margin: 12px 0 8px; font-size: 52px; line-height: 1.05; }
+  .intro { margin: 0 0 42px; color: #bdc7c7; font-size: 22px; }
+  .section { margin: 0 0 42px; }
+  .section-head { border-top: 2px solid #354245; padding: 17px 2px 18px; }
+  h2 { display: inline; margin: 0; font-size: 30px; }
+  .tag { display: inline-block; margin-left: 14px; padding: 5px 11px; border: 1px solid #667477; border-radius: 30px; color: #c7d1d0; font-size: 16px; vertical-align: middle; }
+  .cards { font-size: 0; }
+  .card { display: inline-block; vertical-align: top; width: 48%; margin: 0 1% 20px; padding: 0; overflow: hidden; border: 4px solid #344246; border-radius: 14px; background: #213034; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .card img { display: block; width: 100%; height: 23vw; max-height: 330px; object-fit: cover; background: #131c1f; }
+  .card-copy { display: block; padding: 16px 20px 20px; }
+  .card-title { display: block; min-height: 2.55em; max-height: 2.55em; overflow: hidden; font-size: 24px; font-weight: bold; }
+  .card-date { display: block; margin-top: 10px; color: #b7c2c3; font-size: 18px; }
+  .card:focus, .card:hover, #older:focus, #older:hover { border-color: #f6bf57; outline: none; background: #2b3c40; }
+  .more-wrap { text-align: center; }
+  #older { display: none; min-width: 280px; padding: 14px 34px; border: 3px solid #b98e47; border-radius: 9px; background: #253438; color: #fff3dc; font: bold 24px Arial, sans-serif; cursor: pointer; }
+  #msg { color: #f6bf57; min-height: 1.4em; text-align: center; font-size: 20px; }
+  #watch { display: none; position: fixed; z-index: 10; top: 0; right: 0; bottom: 0; left: 0; background: #000; }
   #player, #player iframe { width: 100%; height: 100%; border: 0; }
-  #info { position: absolute; left: 24px; top: 24px; padding: 12px 18px; background: rgba(0,0,0,.75); border-radius: 8px; font-size: 22px; white-space: pre-line; }
+  #info { display: none; position: absolute; left: 24px; top: 24px; padding: 12px 18px; background: rgba(0,0,0,.8); border-radius: 8px; font-size: 20px; white-space: pre-line; }
+  @media (max-width: 700px) { #list { padding: 25px 4%; } h1 { font-size: 38px; } .card { display: block; width: 98%; } .card img { height: 51vw; } }
 </style>
 </head>
 <body>
-<div id="list"><h1>Мэт Армстронг на русском</h1><div id="cards"></div><p id="msg"></p></div>
+<main id="list">
+  <div class="topline">Видео с русской озвучкой</div>
+  <h1>Мэт Армстронг</h1>
+  <p class="intro">Новые выпуски двух каналов. Выберите видео пультом телевизора.</p>
+  <section class="section"><div class="section-head"><h2>Mat Armstrong</h2><span class="tag">Основной канал</span></div><div class="cards" id="main-cards"></div></section>
+  <section class="section"><div class="section-head"><h2>Mat Armstrong MK2</h2><span class="tag">Второй канал</span></div><div class="cards" id="mk2-cards"></div></section>
+  <div class="more-wrap"><button id="older" type="button">Ранее ↓</button></div>
+  <p id="msg" role="status">Загружаем видео…</p>
+</main>
 <div id="watch"><div id="player"></div><div id="info"></div></div>
-<script src="voice.js?v=2"></script>
-
-<!-- Plain ES5: older Samsung TV browsers do not understand newer syntax. -->
+<script src="voice.js?v=3"></script>
+<!-- ES5 JavaScript for older TV browsers. -->
 <script>
-var VIDEOS = [
-  { id: 'P_o7oCMUXiM', title: 'Mat Armstrong MK2: Lamborghini' },
-  { id: '3TRskPY8U1E', title: 'Mat Armstrong: двигатели яхты' },
-  { id: 'P_o7oCMUXiM', title: 'Проверка: только видео, без перевода', silent: true }
-];
-var ORIGINAL_VOLUME = 12;   // percent, original sound under the translation
+var CHANNELS = ['Mat Armstrong', 'Mat Armstrong MK2'];
+var ORIGINAL_VOLUME = 12;
 var OK = 13, LEFT = 37, UP = 38, RIGHT = 39, DOWN = 40;
 var BACK = [8, 27, 461, 10009], PLAY_PAUSE = [32, 10252], PLAY = 415, PAUSE = 19;
-
 var voice = new Voice();
 var info = document.getElementById('info');
 var watch = document.getElementById('watch');
-var cards = document.getElementById('cards');
 var msg = document.getElementById('msg');
-var player = null, apiReady = false, watching = false, focused = 0;
-var current = null, playerError = '', lastVideo = -1, frozen = 0, states = '';
+var older = document.getElementById('older');
+var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
+var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
+var player = null, apiReady = false, watching = false, current = null;
+var playerError = '', lastVideo = -1, frozen = 0, states = '', infoUntil = 0, startAt = 0, ticks = 0;
 var version = (navigator.userAgent.match(/Tizen [\d.]+|Chrome\/\d+/g) || ['?']).join(', ');
 
 function onYouTubeIframeAPIReady() { apiReady = true; }
 
-function addCard(v, i) {
-  var b = document.createElement('button');
-  var img = document.createElement('img');
-  var t = document.createElement('span');
-  b.className = 'card';
-  img.src = 'https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg';
-  img.alt = '';
-  t.appendChild(document.createTextNode(v.title));
-  b.appendChild(img); b.appendChild(t);
-  b.onclick = function () { focused = i; open(v); };
-  cards.appendChild(b);
-}
-function focusCard(i) {
-  focused = Math.max(0, Math.min(VIDEOS.length - 1, i));
-  cards.children[focused].focus();
+function request(url, done) {
+  var x = new XMLHttpRequest();
+  x.open('GET', url + '?' + Date.now());
+  x.onload = function () {
+    if (x.status !== 200) { done(new Error('HTTP ' + x.status)); return; }
+    try { done(null, JSON.parse(x.responseText)); } catch (e) { done(e); }
+  };
+  x.onerror = function () { done(new Error('нет сети')); };
+  x.send();
 }
 
+function addCard(v) {
+  var index = CHANNELS.indexOf(v.channel);
+  if (index < 0 || !/^[\w-]{11}$/.test(v.id || '')) return;
+  var b = document.createElement('button');
+  var img = document.createElement('img');
+  var copy = document.createElement('span');
+  var title = document.createElement('span');
+  var date = document.createElement('span');
+  var p = (v.published || '').split('T')[0].split('-');
+  b.className = 'card'; b.type = 'button';
+  img.src = 'https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg'; img.alt = '';
+  copy.className = 'card-copy'; title.className = 'card-title'; date.className = 'card-date';
+  title.appendChild(document.createTextNode(v.title || v.id));
+  date.appendChild(document.createTextNode(p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : ''));
+  copy.appendChild(title); copy.appendChild(date); b.appendChild(img); b.appendChild(copy);
+  b.onclick = function () { focused = nav.indexOf(b); open(v); };
+  holders[index].appendChild(b);
+  nav.push(b);
+}
+
+function updateOlderButton() {
+  older.style.display = nextPage <= olderPages ? 'inline-block' : 'none';
+  if (nextPage <= olderPages && nav.indexOf(older) < 0) nav.push(older);
+  if (nextPage > olderPages) { var i = nav.indexOf(older); if (i >= 0) nav.splice(i, 1); }
+}
+
+function focusItem(i) {
+  if (!nav.length) return;
+  focused = Math.max(0, Math.min(nav.length - 1, i));
+  nav[focused].focus();
+}
+
+function loadList() {
+  request('videos.json', function (err, data) {
+    if (err || !data || !data.videos || !data.videos.length) {
+      if (!catalog) msg.textContent = 'Список видео не загрузился. Страница попробует снова.';
+      return;
+    }
+    if (watching) return;
+    var stamp = JSON.stringify(data);
+    if (stamp === catalog) return;
+    catalog = stamp; nav = []; nextPage = 1; olderPages = Number(data.olderPages) || 0;
+    for (var h = 0; h < holders.length; h++) holders[h].innerHTML = '';
+    for (var i = 0; i < data.videos.length; i++) addCard(data.videos[i]);
+    updateOlderButton(); msg.textContent = '';
+    focusItem(0);
+  });
+}
+
+function loadOlder() {
+  if (loadingOlder || nextPage > olderPages) return;
+  loadingOlder = true; older.disabled = true; msg.textContent = 'Загружаем прошлые видео…';
+  var page = nextPage;
+  request('archive/' + page + '.json', function (err, videos) {
+    loadingOlder = false; older.disabled = false;
+    if (err || !videos || !videos.length) { msg.textContent = 'Прошлые видео не загрузились. Нажмите «Ранее» ещё раз.'; return; }
+    var buttonIndex = nav.indexOf(older);
+    if (buttonIndex >= 0) nav.splice(buttonIndex, 1);
+    var firstNew = nav.length;
+    for (var i = 0; i < videos.length; i++) addCard(videos[i]);
+    nextPage++; updateOlderButton(); msg.textContent = '';
+    focusItem(firstNew);
+  });
+}
+older.onclick = loadOlder;
+
+function savedTime(id) { try { return Number(localStorage.getItem('t_' + id)) || 0; } catch (e) { return 0; } }
+function saveTime(id, t) { try { localStorage.setItem('t_' + id, Math.floor(t)); } catch (e) {} }
+
 function open(v) {
-  if (!apiReady) { msg.innerHTML = 'Плеер YouTube ещё загружается, нажмите ещё раз.'; return; }
-  watching = true; current = v; playerError = ''; lastVideo = -1; frozen = 0; states = '';
-  watch.style.display = 'block';
-  document.body.style.overflow = 'hidden';
-  // Inside the button press, otherwise the browser may block the sound later.
-  if (!v.silent) { voice.unlock(); voice.open('audio/' + v.id + '.mp3'); }
+  if (!apiReady) { msg.textContent = 'Плеер YouTube ещё загружается. Нажмите ещё раз.'; return; }
+  watching = true; current = v; playerError = ''; lastVideo = -1; frozen = 0; states = ''; ticks = 0; infoUntil = 0;
+  startAt = savedTime(v.id); msg.textContent = '';
+  watch.style.display = 'block'; document.body.style.overflow = 'hidden';
+  voice.unlock(); voice.open('audio/' + v.id + '.mp3');
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
-    playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, fs: 0 },
+    playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, fs: 0, start: startAt },
     events: {
       onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); },
-      onStateChange: function (e) { states = (states + ' ' + e.data).slice(-30); },
+      onStateChange: function (e) {
+        states = (states + ' ' + e.data).slice(-30);
+        if (e.data === 0 && current) { saveTime(current.id, 0); close(true); }
+      },
       onError: function (e) { playerError = 'YouTube ' + e.data; }
     }
   });
 }
 
-function close() {
-  watching = false;
-  voice.close();
+function close(ended) {
+  if (!ended && current && player && player.getCurrentTime) saveTime(current.id, player.getCurrentTime() || 0);
+  watching = false; current = null; voice.close();
   if (player && player.destroy) player.destroy();
   player = null;
-  watch.style.display = 'none';
-  document.body.style.overflow = '';
-  focusCard(focused);
+  if (!document.getElementById('player')) {
+    var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, info);
+  }
+  watch.style.display = 'none'; document.body.style.overflow = '';
+  focusItem(focused);
 }
 
-function toggle() {
-  if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
-}
-function seek(d) {
-  player.seekTo(Math.max(0, player.getCurrentTime() + d), true);
-}
+function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
+function seek(d) { player.seekTo(Math.max(0, player.getCurrentTime() + d), true); }
 
-// Video is the master clock. If it stands still (ad, buffering, pause), the voice waits.
+// The YouTube player supplies the clock; translation follows pauses and seeks.
 setInterval(function () {
   if (!watching || !player || !player.getPlayerState) return;
   var state = player.getPlayerState();
   var t = player.getCurrentTime() || 0;
-  frozen = t === lastVideo ? frozen + 1 : 0;
-  lastVideo = t;
+  frozen = t === lastVideo ? frozen + 1 : 0; lastVideo = t;
   var running = state === 1 && t > 0 && frozen < 3;
-
   if (running && player.getVolume() !== ORIGINAL_VOLUME) player.setVolume(ORIGINAL_VOLUME);
-  if (!current.silent) voice.follow(t, running);
-
-  var err = playerError || (current.silent ? '' : voice.error);
-  info.innerHTML = '';
-  info.appendChild(document.createTextNode(
-    'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
-    'Перевод: ' + (current.silent ? 'выключен' : (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state()) + '\n' +
+  voice.follow(t, running);
+  if (running && ++ticks % 20 === 0) saveTime(current.id, t);
+  var err = playerError || voice.error;
+  info.style.display = err || Date.now() < infoUntil ? 'block' : 'none';
+  info.textContent = 'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
+    'Перевод: ' + (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state() + '\n' +
     'Подстроек: ' + voice.fixes + ', оригинал: ' + player.getVolume() + '%\n' +
-    'Состояния:' + states + '\n' + version + ', версия 2' +
-    (err ? '\nОшибка: ' + err : '')));
+    'Состояния:' + states + '\n' + version + ', версия 4' + (err ? '\nОшибка: ' + err : '');
 }, 250);
 
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
   if (!watching) {
-    if (k === LEFT || k === UP) { focusCard(focused - 1); e.preventDefault(); }
-    if (k === RIGHT || k === DOWN) { focusCard(focused + 1); e.preventDefault(); }
+    if (k === OK && nav[focused] === older) { loadOlder(); e.preventDefault(); return; }
+    var step = k === LEFT ? -1 : k === RIGHT ? 1 : k === UP ? -2 : k === DOWN ? 2 : 0;
+    if (step) { focusItem(focused + step); e.preventDefault(); }
     return;
   }
   voice.unlock();
-  if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(); return; }
+  if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); return; }
   if (!player || !player.getPlayerState) return;
   if (k === OK || PLAY_PAUSE.indexOf(k) >= 0) toggle();
   else if (k === PLAY) player.playVideo();
   else if (k === PAUSE) player.pauseVideo();
   else if (k === LEFT) seek(-15);
   else if (k === RIGHT) seek(15);
+  else if (k === UP || k === DOWN) infoUntil = Date.now() + 15000;
   else return;
   e.preventDefault();
 });
 
-for (var i = 0; i < VIDEOS.length; i++) addCard(VIDEOS[i], i);
-focusCard(0);
+loadList();
+setInterval(function () { if (!watching) loadList(); }, 10 * 60000);
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>

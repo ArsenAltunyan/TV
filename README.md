@@ -1,12 +1,7 @@
 # TV Web
 
-The TV page is served from `docs/`. When the translation service requests source audio, `get-translation.mjs` starts the [t2solutions YouTube MP3 Downloader actor](https://apify.com/t2solutions/youtube-mp3-downloader/api), downloads its M4A output, and streams it to the translation service. The local machine does not download source audio from YouTube.
+The TV site is published at https://arsenaltunyan.github.io/TV/. It shows four recent translated videos from each Mat Armstrong channel. The **Ранее** button loads older translated videos, up to two additional videos per channel while the site's audio stays within its size budget.
 
-Set the Apify API token in the `APIFY_TOKEN` environment variable. Do not commit the token. On PowerShell:
+GitHub Actions refreshes the site every day and after changes to `main`. The workflow reads the `APIFY_TOKEN` repository secret, gets source audio through the [t2solutions Apify actor](https://apify.com/t2solutions/youtube-mp3-downloader/api), sends it to the translation service, and deploys `docs/` to GitHub Pages. The `site` branch stores the published MP3 files so later runs reuse them. Audio, catalog JSON, and the token are not stored in `main`.
 
-```powershell
-$env:APIFY_TOKEN = "your-token"
-node get-translation.mjs VIDEO_ID
-```
-
-Replace `VIDEO_ID` with the 11-character YouTube video ID. Run `node serve.mjs` to open the site on a TV in the home network. The Apify actor charges for delivered audio; see its pricing page before requesting translations.
+The workflow can also be started from **Actions → Update translated videos → Run workflow**. Successful runs appear in the Actions tab. Source audio is fetched by Apify; the TV still streams the original video from YouTube. The Apify actor charges for delivered audio.

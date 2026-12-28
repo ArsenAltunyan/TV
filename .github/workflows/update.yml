@@ -1,0 +1,66 @@
+name: Update translated videos
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: tv-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Restore published audio and older videos
+        shell: bash
+        run: |
+          if git ls-remote --exit-code origin refs/heads/site >/dev/null; then
+            git fetch --depth=1 origin refs/heads/site:refs/remotes/origin/site
+            git archive origin/site audio videos.json | tar -x -C docs
+            if git cat-file -e origin/site:archive 2>/dev/null; then
+              git archive origin/site archive | tar -x -C docs
+            fi
+          fi
+      - name: Refresh translations and site cache
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$APIFY_TOKEN" ]; then
+            echo "::error::Add APIFY_TOKEN in repository Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node update.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v4

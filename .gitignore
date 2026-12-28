@@ -1,2 +1,7 @@
 node_modules/
 tools/
+.update-lock
+*.log
+docs/audio/
+docs/archive/
+docs/videos.json
