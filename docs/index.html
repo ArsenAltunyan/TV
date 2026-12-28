@@ -30,13 +30,17 @@
   #msg { color: #f6bf57; min-height: 1.4em; text-align: center; font-size: 20px; }
   #watch { display: none; position: fixed; z-index: 10; top: 0; right: 0; bottom: 0; left: 0; background: #000; }
   #player, #player iframe { width: 100%; height: 100%; border: 0; }
+  #waiting { display: none; position: absolute; z-index: 2; inset: 0; padding: 12vh 8%; background: #101719; text-align: center; }
+  #waiting h2 { display: block; font-size: 42px; }
+  #wait-message { max-width: 700px; margin: 35px auto; color: #d4dddd; font-size: 25px; }
+  #wait-back { padding: 14px 34px; border: 2px solid #d5a85a; border-radius: 9px; background: #253438; color: white; font: inherit; cursor: pointer; }
   #info { display: none; position: absolute; left: 24px; top: 24px; padding: 12px 18px; background: rgba(0,0,0,.8); border-radius: 8px; font-size: 20px; white-space: pre-line; }
   @media (max-width: 700px) { #list { padding: 25px 4%; } h1 { font-size: 38px; } .card { display: block; width: 98%; } .card img { height: 51vw; } }
 </style>
 </head>
 <body>
 <main id="list">
-  <div class="topline">Видео с русской озвучкой</div>
+  <div class="topline">Видео с русской озвучкой по нажатию</div>
   <h1>Мэт Армстронг</h1>
   <p class="intro">Новые выпуски двух каналов. Выберите видео пультом телевизора.</p>
   <section class="section"><div class="section-head"><h2>Mat Armstrong</h2><span class="tag">Основной канал</span></div><div class="cards" id="main-cards"></div></section>
@@ -44,7 +48,8 @@
   <div class="more-wrap"><button id="older" type="button">Ранее ↓</button></div>
   <p id="msg" role="status">Загружаем видео…</p>
 </main>
-<div id="watch"><div id="player"></div><div id="info"></div></div>
+<div id="watch"><div id="player"></div><div id="waiting"><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div></div>
+<script src="config.js"></script>
 <script src="voice.js?v=3"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
 <script>
@@ -55,11 +60,14 @@ var BACK = [8, 27, 461, 10009], PLAY_PAUSE = [32, 10252], PLAY = 415, PAUSE = 19
 var voice = new Voice();
 var info = document.getElementById('info');
 var watch = document.getElementById('watch');
+var waiting = document.getElementById('waiting');
+var waitMessage = document.getElementById('wait-message');
 var msg = document.getElementById('msg');
 var older = document.getElementById('older');
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
+var requestSerial = 0, pollTimer = 0;
 var playerError = '', lastVideo = -1, frozen = 0, states = '', infoUntil = 0, startAt = 0, ticks = 0;
 var version = (navigator.userAgent.match(/Tizen [\d.]+|Chrome\/\d+/g) || ['?']).join(', ');
 
@@ -73,6 +81,22 @@ function request(url, done) {
     try { done(null, JSON.parse(x.responseText)); } catch (e) { done(e); }
   };
   x.onerror = function () { done(new Error('нет сети')); };
+  x.send();
+}
+
+function apiRequest(method, id, done) {
+  var base = window.TRANSLATE_API_URL;
+  if (!base) { done(new Error('Сервер перевода ещё не настроен')); return; }
+  var x = new XMLHttpRequest();
+  x.open(method, base.replace(/\/$/, '') + '/translate?id=' + encodeURIComponent(id));
+  x.onload = function () {
+    try {
+      var result = JSON.parse(x.responseText);
+      if (x.status < 200 || x.status >= 300) done(new Error(result.error || 'HTTP ' + x.status));
+      else done(null, result);
+    } catch (e) { done(e); }
+  };
+  x.onerror = function () { done(new Error('Нет связи с сервером перевода')); };
   x.send();
 }
 
@@ -93,13 +117,15 @@ function addCard(v) {
   copy.appendChild(title); copy.appendChild(date); b.appendChild(img); b.appendChild(copy);
   b.onclick = function () { focused = nav.indexOf(b); open(v); };
   holders[index].appendChild(b);
-  nav.push(b);
+  return b;
 }
 
 function updateOlderButton() {
+  nav = [];
+  for (var h = 0; h < holders.length; h++)
+    for (var i = 0; i < holders[h].children.length; i++) nav.push(holders[h].children[i]);
   older.style.display = nextPage <= olderPages ? 'inline-block' : 'none';
-  if (nextPage <= olderPages && nav.indexOf(older) < 0) nav.push(older);
-  if (nextPage > olderPages) { var i = nav.indexOf(older); if (i >= 0) nav.splice(i, 1); }
+  if (nextPage <= olderPages) nav.push(older);
 }
 
 function focusItem(i) {
@@ -132,12 +158,13 @@ function loadOlder() {
   request('archive/' + page + '.json', function (err, videos) {
     loadingOlder = false; older.disabled = false;
     if (err || !videos || !videos.length) { msg.textContent = 'Прошлые видео не загрузились. Нажмите «Ранее» ещё раз.'; return; }
-    var buttonIndex = nav.indexOf(older);
-    if (buttonIndex >= 0) nav.splice(buttonIndex, 1);
-    var firstNew = nav.length;
-    for (var i = 0; i < videos.length; i++) addCard(videos[i]);
+    var firstNew = null;
+    for (var i = 0; i < videos.length; i++) {
+      var card = addCard(videos[i]);
+      if (!firstNew && card) firstNew = card;
+    }
     nextPage++; updateOlderButton(); msg.textContent = '';
-    focusItem(firstNew);
+    focusItem(Math.max(0, nav.indexOf(firstNew)));
   });
 }
 older.onclick = loadOlder;
@@ -147,10 +174,46 @@ function saveTime(id, t) { try { localStorage.setItem('t_' + id, Math.floor(t));
 
 function open(v) {
   if (!apiReady) { msg.textContent = 'Плеер YouTube ещё загружается. Нажмите ещё раз.'; return; }
+  var serial = ++requestSerial;
   watching = true; current = v; playerError = ''; lastVideo = -1; frozen = 0; states = ''; ticks = 0; infoUntil = 0;
   startAt = savedTime(v.id); msg.textContent = '';
   watch.style.display = 'block'; document.body.style.overflow = 'hidden';
-  voice.unlock(); voice.open('audio/' + v.id + '.mp3');
+  waiting.style.display = 'block';
+  waitMessage.textContent = 'Проверяем, есть ли готовая озвучка…';
+  voice.unlock();
+  var check = new XMLHttpRequest();
+  check.open('HEAD', 'audio/' + v.id + '.mp3?v=' + Date.now());
+  check.onload = function () {
+    if (serial !== requestSerial) return;
+    if (check.status === 200) startPlayback(v, 'audio/' + v.id + '.mp3');
+    else beginTranslation(v, serial);
+  };
+  check.onerror = function () { if (serial === requestSerial) beginTranslation(v, serial); };
+  check.send();
+}
+
+function beginTranslation(v, serial) {
+  waitMessage.textContent = 'Запускаем перевод. Это может занять несколько минут.';
+  apiRequest('POST', v.id, function (err, result) { handleTranslation(v, serial, err, result); });
+}
+
+function handleTranslation(v, serial, err, result) {
+  if (serial !== requestSerial) return;
+  if (err) { waitMessage.textContent = err.message + '. Нажмите «Назад» и попробуйте позже.'; return; }
+  if (result.state === 'ready') { startPlayback(v, result.audio_url); return; }
+  if (result.state === 'failed') {
+    waitMessage.textContent = result.message || 'Перевод не получился. Попробуйте позже.';
+    return;
+  }
+  waitMessage.textContent = 'Перевод выполняется. Видео запустится автоматически, когда озвучка будет готова.';
+  pollTimer = setTimeout(function () {
+    apiRequest('GET', v.id, function (error, status) { handleTranslation(v, serial, error, status); });
+  }, 15000);
+}
+
+function startPlayback(v, audioUrl) {
+  waiting.style.display = 'none';
+  voice.open(audioUrl);
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1, fs: 0, start: startAt },
@@ -167,15 +230,17 @@ function open(v) {
 
 function close(ended) {
   if (!ended && current && player && player.getCurrentTime) saveTime(current.id, player.getCurrentTime() || 0);
+  requestSerial++; clearTimeout(pollTimer);
   watching = false; current = null; voice.close();
   if (player && player.destroy) player.destroy();
   player = null;
   if (!document.getElementById('player')) {
     var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, info);
   }
-  watch.style.display = 'none'; document.body.style.overflow = '';
+  watch.style.display = 'none'; waiting.style.display = 'none'; document.body.style.overflow = '';
   focusItem(focused);
 }
+document.getElementById('wait-back').onclick = function () { close(false); };
 
 function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
 function seek(d) { player.seekTo(Math.max(0, player.getCurrentTime() + d), true); }

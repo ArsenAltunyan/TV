@@ -1,4 +1,5 @@
-name: Update translated videos
+name: Update TV catalog or requested translation
+run-name: ${{ inputs.video_id && format('Translate {0}', inputs.video_id) || 'Refresh TV catalog' }}
 
 on:
   push:
@@ -6,6 +7,11 @@ on:
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
+    inputs:
+      video_id:
+        description: 'Video ID to translate; leave empty to refresh the catalog'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -13,13 +19,13 @@ permissions:
   id-token: write
 
 concurrency:
-  group: tv-pages
+  group: tv-site
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +33,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - name: Restore published audio and older videos
+      - name: Restore published catalog and audio
         shell: bash
         run: |
           if git ls-remote --exit-code origin refs/heads/site >/dev/null; then
@@ -37,18 +43,20 @@ jobs:
               git archive origin/site archive | tar -x -C docs
             fi
           fi
-      - name: Refresh translations and site cache
+      - name: Refresh the catalog or translate one video
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          TRANSLATE_API_URL: ${{ vars.TRANSLATE_API_URL }}
+          VIDEO_ID: ${{ inputs.video_id }}
         shell: bash
         run: |
-          if [ -z "$APIFY_TOKEN" ]; then
-            echo "::error::Add APIFY_TOKEN in repository Settings > Secrets and variables > Actions"
-            exit 1
-          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          node update.mjs
+          if [ -n "$VIDEO_ID" ]; then
+            node update.mjs "--one=$VIDEO_ID"
+          else
+            node update.mjs
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
