@@ -12,20 +12,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Translate
-        run: python trial.py translate
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
-      - name: Google voice sample
-        continue-on-error: true
-        run: python trial.py sample
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
-      - name: Install Silero
+      - name: Take the finished translation
         run: |
-          pip install -q torch numpy --index-url https://download.pytorch.org/whl/cpu
-          pip install -q silero
+          python -m py_compile trial.py
+          git fetch -q --depth 1 origin gemini-trial-out && git checkout -q FETCH_HEAD -- out && rm -f out/sample-google.wav
+          pip install -q numpy
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
-      - name: Speak
-        run: python trial.py speak
+      - name: Voice
+        run: python trial.py voice
+        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
+      - name: Mix
+        run: python trial.py mix
       - name: Save results
         if: always()
         run: |

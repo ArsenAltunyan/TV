@@ -59,45 +59,80 @@ def translate():
         json.dump(phrases, open("out/phrases.json", "w"), ensure_ascii=False, indent=0)
     notice("gemini", f"{len(phrases)} phrases, {tokens} tokens, {time.time()-t0:.0f}s")
 
-def sample():
-    text = " ".join(p["text"] for p in json.load(open("out/phrases.json"))[:6])
-    r = call({"model": "gemini-3.8-flash-tts", "input": [{"type": "user_input", "content": [{"type": "text", "text": text}]}],
-              "response_format": {"type": "audio"}, "generation_config": {"speech_config": [{"voice": "Puck"}]}}, tries=2)
-    open("out/sample-google.wav", "wb").write(base64.b64decode(outputs(r, "audio")[-1]["data"]))
-    notice("google voice", "ok")
+MODEL, VOICE, SR, GROUP = "gemini-3.8-flash-tts", "Puck", 24000, 90
 
-def speak():
+def groups(phrases):
+    """Consecutive phrases, about GROUP seconds per request, to spend few requests."""
+    out = [[]]
+    for p in sorted(phrases, key=lambda p: p["start"]):
+        if out[-1] and p["end"] - out[-1][0]["start"] > GROUP: out.append([])
+        out[-1].append(p)
+    return out
+
+def voice():
+    """Voices every group; finished ones are kept, so a later run continues after a daily limit."""
+    todo, made, t0 = groups(json.load(open("out/phrases.json"))), 0, time.time()
+    for i, g in enumerate(todo):
+        f = f"out/g{i:03}.flac"
+        if os.path.exists(f): continue
+        body = {"model": MODEL, "input": [{"type": "user_input", "content": [{"type": "text", "text": "\n".join(p["text"] for p in g)}]}],
+                "response_format": {"type": "audio"}, "generation_config": {"speech_config": [{"voice": VOICE}]}}
+        for attempt in range(5):
+            try: r = call(body, tries=1); wav = base64.b64decode(outputs(r, "audio")[-1]["data"]); break
+            except (RuntimeError, IndexError) as e:
+                msg = repr(e); print(f"group {i}: {msg}", flush=True)
+                daily = "429" in msg and ("PerDay" in msg or "per day" in msg.lower())
+                if daily or attempt == 4 or "HTTP 4" in msg and "429" not in msg:
+                    notice("voice stopped", f"{i} of {len(todo)} groups ready, {made} requests now, {time.time()-t0:.0f}s: {msg}"); sys.exit(1)
+                time.sleep(40)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "-", "-ar", str(SR), "-ac", "1", f], input=wav, check=True)
+        made += 1; print(f"group {i + 1}/{len(todo)} ok, {time.time()-t0:.0f}s", flush=True)
+    notice("voice", f"all {len(todo)} groups, {made} requests now, {time.time()-t0:.0f}s")
+
+def split(a, g):
+    """Cuts one group's audio into phrases at the pauses closest to where they are expected."""
     import numpy as np
-    from silero import silero_tts
-    SR, t0 = 24000, time.time()
-    model, _ = silero_tts(language="ru", speaker="v5_ru")
-    phrases = sorted(json.load(open("out/phrases.json")), key=lambda p: p["start"])
-    track, cursor, fast, late, failed = np.zeros(DURATION * SR, np.float32), 0.0, 0, [], 0
-    for i, p in enumerate(phrases):
-        text = "".join(c for c in p["text"] if c.lower() in "абвгдеёжзийклмнопрстуфхцчшщъыьэюя -,.!?…:;—+").strip()
-        if not text: continue
-        try: a = model.apply_tts(text=text[:900], speaker="eugene" if p["sex"] == "male" else "xenia", sample_rate=SR).numpy()
-        except Exception as e: failed += 1; print("tts failed", repr(text[:80]), repr(e)[:120]); continue
+    n = SR // 100
+    rms = np.sqrt((a[:len(a) // n * n].reshape(-1, n) ** 2).mean(1)); quiet = rms < 0.03 * np.percentile(rms, 95)
+    pauses, st = [], None
+    for k, q in enumerate(list(quiet) + [False]):
+        if q and st is None: st = k
+        if not q and st is not None:
+            if k - st >= 8 and st > 0 and k < len(quiet): pauses.append(((st + k) / 200, (k - st) / 100))
+            st = None
+    w = np.cumsum([len(p["text"]) + 3 for p in g]); expect = w / w[-1] * len(a) / SR
+    pieces, cut, first, shift = [], 0.0, 0, 0.0
+    for k in range(len(g) - 1):
+        near = [q for q in pauses if q[0] > cut + 0.3 and abs(q[0] - expect[k] - shift) < 1.5]
+        if not near: continue  # no clear pause: these phrases stay together
+        t = min(near, key=lambda q: abs(q[0] - expect[k] - shift) - q[1])[0]
+        pieces.append((g[first]["start"], a[int(cut * SR):int(t * SR)])); cut, first, shift = t, k + 1, t - expect[k]
+    return pieces + [(g[first]["start"], a[int(cut * SR):])]
+
+def mix():
+    import numpy as np
+    pieces, raw = [], 0
+    phrases = json.load(open("out/phrases.json"))
+    for i, g in enumerate(groups(phrases)):
+        a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f"out/g{i:03}.flac", "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32)
+        raw += len(a) / SR; pieces += split(a, g)
+    track, cursor, late, speeds = np.zeros(DURATION * SR, np.float32), 0.0, [], []
+    for i, (at, a) in enumerate(pieces):
         loud = np.flatnonzero(np.abs(a) > 0.01)
-        if len(loud): a = a[loud[0]:loud[-1] + 1]
-        start = max(p["start"], cursor)
-        limit = (phrases[i + 1]["start"] if i + 1 < len(phrases) else DURATION) - start
-        speed = min(1.4, max(1.0, len(a) / SR / max(limit, 0.3)))
+        if not len(loud): continue
+        a = a[loud[0]:loud[-1] + 1]; start = max(at, cursor)
+        room = (pieces[i + 1][0] if i + 1 < len(pieces) else DURATION) - start
+        speed = min(1.35, max(1.0, len(a) / SR / max(room, 0.3)))
         if speed > 1.03:
-            fast += speed > 1.3
-            out = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", f"atempo={speed:.3f}", "-f", "f32le", "-"],
-                                 input=a.astype(np.float32).tobytes(), capture_output=True, check=True).stdout
-            a = np.frombuffer(out, np.float32)
-        s = int(start * SR); a = a[:max(0, len(track) - s)]
-        track[s:s + len(a)] += a
-        cursor = start + len(a) / SR + 0.05
-        late.append(start - p["start"])
-    track *= 0.9 / max(1e-6, np.abs(track).max())
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-b:a", "128k", "-ar", "24000", "out/silero.mp3"],
-                   input=track.tobytes(), check=True)
-    late = np.array(late)
-    notice("silero", f"{len(late)} spoken, {failed} failed, {time.time()-t0:.0f}s, sped up >1.3x: {fast}, late median {np.median(late):.2f}s p95 {np.percentile(late,95):.2f}s max {late.max():.2f}s")
+            a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", f"atempo={speed:.3f}", "-f", "f32le", "-"],
+                                             input=a.tobytes(), capture_output=True, check=True).stdout, np.float32)
+        s = int(start * SR); a = a[:max(0, len(track) - s)]; track[s:s + len(a)] += a
+        cursor = start + len(a) / SR + 0.05; late.append(start - at); speeds.append(speed)
+    track *= 0.9 / np.abs(track).max()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-b:a", "128k", "out/google.mp3"], input=track.tobytes(), check=True)
+    late, speeds = np.array(late), np.array(speeds)
+    notice("mix", f"{len(phrases)} phrases in {len(late)} pieces, raw speech {raw:.0f}s, late median {np.median(late):.2f} p95 {np.percentile(late,95):.2f} max {late.max():.2f}s, speed median {np.median(speeds):.2f}, over 1.3x: {(speeds>1.3).mean():.0%}")
 
 step = sys.argv[1]
-try: {"translate": translate, "sample": sample, "speak": speak}[step]()
+try: {"translate": translate, "voice": voice, "mix": mix}[step]()
 except Exception as e: notice(step + " FAILED", repr(e)); sys.exit(1)
