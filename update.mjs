@@ -142,7 +142,12 @@ async function main() {
   const apiUrl = process.env.TRANSLATE_API_URL || "";
   if (apiUrl && !/^https:\/\/[\w.-]+(?:\/[\w/-]*)?$/.test(apiUrl))
     throw new Error("TRANSLATE_API_URL must be an HTTPS URL");
-  await writeFile(path.join(docs, "config.js"), `window.TRANSLATE_API_URL = ${JSON.stringify(apiUrl)};\n`);
+  const indexFile = path.join(docs, "index.html");
+  const indexHtml = await readFile(indexFile, "utf8");
+  const configPattern = /window\.TRANSLATE_API_URL = (?:'[^']*'|"[^"]*");/;
+  if (!configPattern.test(indexHtml)) throw new Error("Translation API setting is missing from index.html");
+  await writeFile(indexFile, indexHtml.replace(configPattern,
+    `window.TRANSLATE_API_URL = ${JSON.stringify(apiUrl)};`));
   const selected = process.argv.find((arg) => arg.startsWith("--one="))?.slice(6);
   if (selected && !validId(selected)) throw new Error("Invalid video ID");
   const old = await previous();
