@@ -12,7 +12,7 @@ test("one click dispatches only the selected catalog video", async () => {
   const original = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method || "GET" });
+    calls.push({ url: String(url), method: options.method || "GET", authorization: options.headers?.Authorization });
     if (String(url).endsWith("videos.json")) return json({ videos: [{ id: videoId }], olderPages: 0 });
     if (String(url).includes("/audio/")) return new Response(null, { status: 404 });
     if (String(url).includes("/runs?")) return json({ workflow_runs: [] });
@@ -26,6 +26,8 @@ test("one click dispatches only the selected catalog video", async () => {
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), { state: "processing", run_id: 123 });
     assert.equal(calls.filter((call) => call.method === "POST").length, 1);
+    assert.equal(calls.find((call) => call.url.includes("/runs?")).authorization, undefined);
+    assert.equal(calls.find((call) => call.method === "POST").authorization, "Bearer test-token");
   } finally { globalThis.fetch = original; }
 });
 

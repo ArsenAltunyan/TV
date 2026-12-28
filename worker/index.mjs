@@ -22,17 +22,23 @@ function json(value, status = 200) {
 }
 
 async function github(path, env, options = {}) {
-  if (!env.TV_DISPATCH_TOKEN) throw new Error("GitHub dispatch token is not configured");
+  const needsToken = (options.method || "GET") !== "GET";
+  if (needsToken && !env.TV_DISPATCH_TOKEN)
+    throw new Error("GitHub dispatch token is not configured");
   const response = await fetch(path, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
-      Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}`,
+      ...(needsToken ? { Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}` } : {}),
       "X-GitHub-Api-Version": "2026-03-10",
       ...options.headers
     }
   });
-  if (!response.ok) throw new Error(`GitHub API returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const details = await response.json().catch(() => ({}));
+    const message = typeof details.message === "string" ? `: ${details.message.slice(0, 200)}` : "";
+    throw new Error(`GitHub API returned HTTP ${response.status}${message}`);
+  }
   return response.status === 204 ? null : response.json();
 }
 
