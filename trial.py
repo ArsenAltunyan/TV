@@ -113,15 +113,19 @@ def mix():
     import numpy as np
     pieces, raw = [], 0
     phrases = json.load(open("out/phrases.json"))
-    for i, g in enumerate(groups(phrases)):
+    todo = groups(phrases)
+    ready = [g for i, g in enumerate(todo) if os.path.exists(f"out/g{i:03}.flac")]
+    phrases = [p for g in ready for p in g]
+    total = DURATION if len(ready) == len(todo) else int(phrases[-1]["end"]) + 5
+    for i, g in enumerate(ready):
         a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f"out/g{i:03}.flac", "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32)
         raw += len(a) / SR; pieces += split(a, g)
-    track, cursor, late, speeds = np.zeros(DURATION * SR, np.float32), 0.0, [], []
+    track, cursor, late, speeds = np.zeros(total * SR, np.float32), 0.0, [], []
     for i, (at, a) in enumerate(pieces):
         loud = np.flatnonzero(np.abs(a) > 0.01)
         if not len(loud): continue
         a = a[loud[0]:loud[-1] + 1]; start = max(at, cursor)
-        room = (pieces[i + 1][0] if i + 1 < len(pieces) else DURATION) - start
+        room = (pieces[i + 1][0] if i + 1 < len(pieces) else total) - start
         speed = min(1.35, max(1.0, len(a) / SR / max(room, 0.3)))
         if speed > 1.03:
             a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-af", f"atempo={speed:.3f}", "-f", "f32le", "-"],
@@ -133,6 +137,21 @@ def mix():
     late, speeds = np.array(late), np.array(speeds)
     notice("mix", f"{len(phrases)} phrases in {len(late)} pieces, raw speech {raw:.0f}s, late median {np.median(late):.2f} p95 {np.percentile(late,95):.2f} max {late.max():.2f}s, speed median {np.median(speeds):.2f}, over 1.3x: {(speeds>1.3).mean():.0%}")
 
+def compare():
+    """Lag of our track against the Yandex one: correlation of loud and quiet moments."""
+    import numpy as np
+    def env(f):
+        a = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-ar", "8000", "-ac", "1", "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32)
+        n = 800; e = np.sqrt((a[:len(a) // n * n].reshape(-1, n) ** 2).mean(1)); return (e > 0.1 * np.percentile(e, 95)).astype(float)
+    g, y = env("out/google.mp3"), env("yandex.mp3"); res = []
+    for m in range(0, len(g) - 1200, 1200):
+        a = g[m:m + 1200] - g[m:m + 1200].mean(); best = []
+        for lag in range(-80, 81):
+            if m + lag < 0: continue
+            b = y[m + lag:m + lag + 1200]; b = b - b.mean(); best.append((float((a * b).sum() / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9)), -lag / 10))
+        res.append(max(best))
+    notice("compare", "speech share ours %.0f%% yandex %.0f%%; per 2 min (corr, we are later by s): %s" % (g.mean() * 100, y[:len(g)].mean() * 100, " ".join("%.2f/%+.1f" % x for x in res)))
+
 step = sys.argv[1]
-try: {"translate": translate, "voice": voice, "mix": mix}[step]()
+try: {"translate": translate, "voice": voice, "mix": mix, "compare": compare}[step]()
 except Exception as e: notice(step + " FAILED", repr(e)); sys.exit(1)

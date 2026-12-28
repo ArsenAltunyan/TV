@@ -18,11 +18,12 @@ jobs:
           git fetch -q --depth 1 origin gemini-trial-out && git checkout -q FETCH_HEAD -- out && rm -f out/sample-google.wav
           pip install -q numpy
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg)
-      - name: Voice
-        run: python trial.py voice
-        env: { GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}" }
       - name: Mix
         run: python trial.py mix
+      - name: Compare
+        run: |
+          git fetch -q --depth 1 origin main && git show FETCH_HEAD:docs/audio/P_o7oCMUXiM.mp3 > yandex.mp3
+          python trial.py compare
       - name: Save results
         if: always()
         run: |
