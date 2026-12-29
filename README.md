@@ -6,6 +6,8 @@ Clicking a video first checks for a cached Russian voice-over. If one is missing
 
 ## One-time cloud setup
 
+New translations request lively voices. Add a Yandex OAuth token as the repository Actions secret `YANDEX_API_TOKEN`. A missing token stops the request before any billed Apify download. Existing cached MP3 files retain their original voices.
+
 1. Create a Cloudflare account and enable its `workers.dev` subdomain.
 2. Create a Cloudflare API token that can deploy Workers in that account. Find the account ID in the Cloudflare dashboard. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub repository Actions secrets.
 3. Create a **fine-grained GitHub personal access token** scoped only to `ArsenAltunyan/TV`, with **Actions: Read and write**. Add it as the repository Actions secret `TV_DISPATCH_TOKEN`. The TV page never receives this token.

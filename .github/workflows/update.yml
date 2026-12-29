@@ -46,6 +46,7 @@ jobs:
       - name: Refresh the catalog or translate one video
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          YANDEX_API_TOKEN: ${{ secrets.YANDEX_API_TOKEN }}
           TRANSLATE_API_URL: ${{ vars.TRANSLATE_API_URL }}
           VIDEO_ID: ${{ inputs.video_id }}
         shell: bash

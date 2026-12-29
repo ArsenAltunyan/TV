@@ -19,7 +19,12 @@ if (!/^[\w-]{11}$/.test(videoId || "")) {
 const apifyToken = process.env.APIFY_TOKEN;
 if (!apifyToken) throw new Error("Set APIFY_TOKEN before requesting a translation");
 
-const context = await createProcessingContext({ "worker-host": WORKER, lang, reslang: "ru", preview: true });
+const yandexToken = process.env.YANDEX_API_TOKEN;
+if (!yandexToken) throw new Error("Set YANDEX_API_TOKEN to use lively voices");
+const context = await createProcessingContext({
+  "worker-host": WORKER, lang, reslang: "ru", preview: true,
+  "lively-voice": true, "api-token": yandexToken
+});
 // vot-cli has no audio-source option. Its processing context lets us replace only
 // the source stream while preserving its translation and upload protocol.
 context.ytDlpSupported = true;
