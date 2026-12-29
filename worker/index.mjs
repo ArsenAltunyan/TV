@@ -29,6 +29,7 @@ async function github(path, env, options = {}) {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
+      "User-Agent": "tv-translate-gateway",
       ...(needsToken ? { Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}` } : {}),
       "X-GitHub-Api-Version": "2026-03-10",
       ...options.headers
