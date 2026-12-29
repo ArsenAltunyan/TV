@@ -1,6 +1,8 @@
 # TV Web
 
-The TV site is published at https://arsenaltunyan.github.io/TV/. It lists the four newest videos from each Mat Armstrong channel. **Ранее** loads older videos. The catalog refreshes daily without translating or downloading source audio.
+The TV site is published at https://arsenaltunyan.github.io/TV/. It lists the four newest videos from each Mat Armstrong channel. **Ранее** loads older videos. GitHub Actions checks both channels every 15 minutes and automatically translates newly discovered uploads, one per scheduled run. GitHub scheduling can be delayed. Existing catalog videos are not queued retroactively.
+
+The persisted `auto-translate.json` queue survives catalog refreshes. Failed automatic translations are retried up to three attempts and then remain available for manual requests. Automatic translations use Apify credits. Pushes and manual catalog refreshes discover uploads without running paid translations; scheduled runs process the queue.
 
 Clicking a video first checks for a cached Russian voice-over. If one is missing, the TV page asks a Cloudflare Worker to start a single GitHub Actions run for that video. The run obtains source audio through the [t2solutions Apify actor](https://apify.com/t2solutions/youtube-mp3-downloader/api), translates it, stores the MP3 in the `site` branch, and deploys the site. The page waits and starts playback when the MP3 is available. Reopening a cached video plays immediately. Apify is billed only for videos requested without a cached translation.
 

@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 6 * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       video_id:
@@ -42,6 +42,9 @@ jobs:
             if git cat-file -e origin/site:archive 2>/dev/null; then
               git archive origin/site archive | tar -x -C docs
             fi
+            if git cat-file -e origin/site:auto-translate.json 2>/dev/null; then
+              git archive origin/site auto-translate.json | tar -x -C docs
+            fi
           fi
       - name: Refresh the catalog or translate one video
         env:
@@ -49,12 +52,15 @@ jobs:
           YANDEX_API_TOKEN: ${{ secrets.YANDEX_API_TOKEN }}
           TRANSLATE_API_URL: ${{ vars.TRANSLATE_API_URL }}
           VIDEO_ID: ${{ inputs.video_id }}
+          EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -n "$VIDEO_ID" ]; then
             node update.mjs "--one=$VIDEO_ID"
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            node update.mjs --auto
           else
             node update.mjs
           fi

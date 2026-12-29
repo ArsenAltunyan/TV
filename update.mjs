@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { discoverUploads } from "./auto-translate.mjs";
 
 const CHANNELS = [
   { id: "UCcLYOTz3ct6_lk9iLToxxAw", name: "Mat Armstrong" },
@@ -19,6 +20,7 @@ const audioDir = path.join(docs, "audio");
 const archiveDir = path.join(docs, "archive");
 const listFile = path.join(docs, "videos.json");
 const lock = path.join(root, ".update-lock");
+const autoFile = path.join(docs, "auto-translate.json");
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const sortNewest = (a, b) => b.published.localeCompare(a.published);
 const validId = (id) => /^[\w-]{11}$/.test(id || "");
@@ -151,6 +153,7 @@ async function main() {
   const selected = process.argv.find((arg) => arg.startsWith("--one="))?.slice(6);
   if (selected && !validId(selected)) throw new Error("Invalid video ID");
   const old = await previous();
+  let autoState = await readJson(autoFile);
   if (selected) {
     if (!old.some((v) => v.id === selected)) throw new Error("Video is not in the published catalog");
     if (!await audioSize(selected)) {
@@ -161,6 +164,10 @@ async function main() {
       if (!await audioSize(selected)) throw new Error("Translation has an unsupported audio format");
     }
     await capAudio(selected);
+    if (autoState) {
+      autoState.pending = autoState.pending.filter((item) => item.id !== selected);
+      await writeFile(autoFile, JSON.stringify(autoState, null, 2));
+    }
   } else {
     const feeds = process.argv.includes("--seed") ? [] : (await Promise.all(CHANNELS.map(newest))).flat();
     const pool = new Map();
@@ -168,6 +175,30 @@ async function main() {
       if (validId(v.id) && CHANNELS.some((c) => c.name === v.channel)) pool.set(v.id, v);
     if (!pool.size) throw new Error("No videos found in the feeds or saved catalog");
     await writeCatalog([...pool.values()]);
+    autoState = discoverUploads(autoState, old, feeds);
+    if (process.argv.includes("--auto")) {
+      // One upload per run keeps each scheduled job inside the time budget.
+      const item = autoState.pending.find((entry) => entry.attempts < 3);
+      if (item) {
+        try {
+          if (!await audioSize(item.id)) {
+            if (!process.env.APIFY_TOKEN) throw new Error("APIFY_TOKEN is not configured");
+            log("automatically translating new upload", item.id);
+            item.attempts++;
+            execFileSync(process.execPath, [path.join(root, "get-translation.mjs"), item.id],
+              { cwd: root, timeout: 30 * 60_000, stdio: "inherit" });
+            if (!await audioSize(item.id)) throw new Error("Translation has an unsupported audio format");
+          }
+          autoState.pending = autoState.pending.filter((entry) => entry.id !== item.id);
+          log("automatic translation ready", item.id);
+        } catch (err) {
+          log("automatic translation failed", item.id, err.message);
+          // Save the catalog and queue even if the upstream service fails.
+          if (process.env.GITHUB_ACTIONS) console.log(`::warning::Automatic translation failed for ${item.id}; see translation logs`);
+        }
+      } else log("no new uploads awaiting automatic translation");
+    }
+    await writeFile(autoFile, JSON.stringify(autoState, null, 2));
     await capAudio();
   }
   if (!process.argv.includes("--no-publish")) publish();
