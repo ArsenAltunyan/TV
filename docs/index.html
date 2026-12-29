@@ -44,6 +44,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 <style>
 #older-main{display:none;margin-top:22px;padding:14px 32px;border:1px solid #3a4150;border-radius:24px;background:#1c212b;color:#f0f3fa;font:bold 16px Arial;cursor:pointer}#older-main:focus,#older-main:hover{outline:3px solid #fff;outline-offset:4px;background:#2b3444}
 </style>
+<style>.tv-app body{background:#101319}.tv-app .card{transition:none}.tv-app .card:focus,.tv-app .card:hover{transform:none}.tv-app .live-dot{box-shadow:none}</style>
 </head>
 <body>
 <nav class="rail" aria-label="Телеканал"><div class="brand">▶</div><div class="rail-home" aria-hidden="true">⌂</div><div class="rail-label">ARMSTRONG TV</div></nav>
@@ -59,7 +60,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
   <div class="footer-hint"><div><span>↑ ↓ ← →</span> Навигация</div><div><span>OK</span> Смотреть</div><div><span>Назад</span> К выпускам</div></div>
 </main>
 <style>
-#transport{display:none;position:absolute;z-index:3;bottom:0;left:0;right:0;height:92px;padding:18px 28px;background:#151a23;color:#fff;align-items:center;gap:20px}#transport button{border:1px solid #606b80;border-radius:9px;background:#293141;color:white;font:18px Arial;padding:10px 16px}#timeline{flex:1;min-width:80px;height:32px;accent-color:#ff6056;cursor:pointer}#timeline:focus,#transport button:focus{outline:3px solid #fff;outline-offset:3px}#elapsed,#duration{font:18px Arial;white-space:nowrap}#watch.with-transport #player{height:calc(100% - 92px)}
+#transport{display:none;position:absolute;z-index:3;bottom:0;left:0;right:0;height:92px;padding:18px 28px;background:rgba(12,16,23,.82);color:#fff;align-items:center;gap:20px}#transport button{border:1px solid #606b80;border-radius:9px;background:#293141;color:white;font:18px Arial;padding:10px 16px}#timeline{flex:1;min-width:80px;height:32px;accent-color:#ff6056;cursor:pointer}#timeline:focus,#transport button:focus{outline:3px solid #fff;outline-offset:3px}#elapsed,#duration{font:18px Arial;white-space:nowrap}#watch.with-transport #player{height:100%}
 </style>
 <div id="watch"><div id="player"></div><div id="waiting"><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Перемотка видео"><span id="duration">0:00</span></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
@@ -81,6 +82,11 @@ var olderMain = document.getElementById('older-main');
 var transport = document.getElementById('transport');
 var timeline = document.getElementById('timeline');
 var draggingTimeline = false;
+var navRects = null, lastUiSecond = -1, lastUiDuration = -1, lastUiState = -1;
+var elapsedLabel = document.getElementById('elapsed');
+var durationLabel = document.getElementById('duration');
+var pauseButton = document.getElementById('video-pause');
+if (/[?&]app=tizen(?:&|$)/.test(location.search)) document.documentElement.className += ' tv-app';
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
@@ -127,6 +133,7 @@ function addCard(v, target) {
   var date = document.createElement('span');
   var p = (v.published || '').split('T')[0].split('-');
   b.className = 'card'; b.type = 'button';
+  img.onload = function () { navRects = null; };
   img.src = 'https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg'; img.alt = '';
   copy.className = 'card-copy'; title.className = 'card-title'; date.className = 'card-date';
   title.appendChild(document.createTextNode(v.title || v.id));
@@ -139,6 +146,7 @@ function addCard(v, target) {
 }
 
 function updateOlderButton() {
+  navRects = null;
   older.style.display = nextPage <= olderPages ? 'inline-block' : 'none';
   olderMain.style.display = older.style.display;
   nav = Array.prototype.slice.call(document.querySelectorAll('#list button'));
@@ -148,6 +156,18 @@ function updateOlderButton() {
   }
 }
 
+function navigationRects() {
+  if (navRects) return navRects;
+  navRects = [];
+  for (var n = 0; n < nav.length; n++) {
+    var rect = nav[n].getBoundingClientRect();
+    navRects.push({ x: rect.left + rect.width / 2 + window.pageXOffset,
+      y: rect.top + rect.height / 2 + window.pageYOffset });
+  }
+  return navRects;
+}
+window.addEventListener('resize', function () { navRects = null; });
+window.addEventListener('load', function () { navRects = null; });
 function focusItem(i) {
   if (!nav.length) return;
   focused = Math.max(0, Math.min(nav.length - 1, i));
@@ -238,6 +258,7 @@ function handleTranslation(v, serial, err, result) {
 
 function startPlayback(v, audioUrl) {
   waiting.style.display = 'none';
+  lastUiSecond = lastUiDuration = lastUiState = -1;
   transport.style.display = 'flex'; watch.className = 'with-transport';
   voice.open(audioUrl);
   player = new YT.Player('player', {
@@ -297,13 +318,15 @@ setInterval(function () {
   var state = player.getPlayerState();
   var t = player.getCurrentTime() || 0;
   var duration = player.getDuration ? player.getDuration() || 0 : 0;
-  timeline.max = Math.max(1, Math.floor(duration));
-  if (!draggingTimeline) {
-    timeline.value = Math.floor(t);
-    document.getElementById('elapsed').textContent = timeLabel(t);
+  if (lastUiDuration !== Math.floor(duration)) {
+    lastUiDuration = Math.floor(duration); timeline.max = Math.max(1, lastUiDuration);
+    durationLabel.textContent = timeLabel(duration);
   }
-  document.getElementById('duration').textContent = timeLabel(duration);
-  document.getElementById('video-pause').textContent = state === 1 ? 'Ⅱ' : '▶';
+  if (!draggingTimeline && lastUiSecond !== Math.floor(t)) {
+    lastUiSecond = Math.floor(t); timeline.value = lastUiSecond;
+    elapsedLabel.textContent = timeLabel(t);
+  }
+  if (lastUiState !== state) { lastUiState = state; pauseButton.textContent = state === 1 ? 'Ⅱ' : '▶'; }
   frozen = t === lastVideo ? frozen + 1 : 0; lastVideo = t;
   var running = state === 1 && t > 0 && frozen < 3;
   if (running && player.getVolume() !== ORIGINAL_VOLUME) player.setVolume(ORIGINAL_VOLUME);
@@ -311,7 +334,7 @@ setInterval(function () {
   if (running && ++ticks % 20 === 0) saveTime(current.id, t);
   var err = playerError || voice.error;
   info.style.display = err || Date.now() < infoUntil ? 'block' : 'none';
-  info.textContent = 'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
+  if (info.style.display !== 'none') info.textContent = 'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
     'Перевод: ' + (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state() + '\n' +
     'Подстроек: ' + voice.fixes + ', оригинал: ' + player.getVolume() + '%\n' +
     'Состояния:' + states + '\n' + version + ', версия 4' + (err ? '\nОшибка: ' + err : '');
@@ -320,16 +343,17 @@ setInterval(function () {
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
   if (!watching) {
-    if (k === OK && (nav[focused] === older || nav[focused] === olderMain)) {
-      loadOlder(nav[focused] === olderMain ? 0 : 1); e.preventDefault(); return;
+    if (k === OK && nav[focused]) {
+      e.preventDefault(); nav[focused].click(); return;
     }
     if (k === LEFT || k === RIGHT || k === UP || k === DOWN) {
-      var from = nav[focused].getBoundingClientRect(), best = -1, score = Infinity;
-      var fx = from.left + from.width / 2, fy = from.top + from.height / 2;
+      if (!nav.length) return;
+      var rects = navigationRects(), from = rects[focused], best = -1, score = Infinity;
+      var fx = from.x, fy = from.y;
       for (var n = 0; n < nav.length; n++) {
         if (n === focused) continue;
-        var rect = nav[n].getBoundingClientRect();
-        var dx = rect.left + rect.width / 2 - fx, dy = rect.top + rect.height / 2 - fy;
+        var rect = rects[n];
+        var dx = rect.x - fx, dy = rect.y - fy;
         var along = k === RIGHT ? dx : k === LEFT ? -dx : k === DOWN ? dy : -dy;
         var across = k === RIGHT || k === LEFT ? Math.abs(dy) : Math.abs(dx);
         if (along > 5 && along + across * 3 < score) { best = n; score = along + across * 3; }
