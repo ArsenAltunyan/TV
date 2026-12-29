@@ -83,7 +83,7 @@ var older = document.getElementById('older');
 var olderMain = document.getElementById('older-main');
 var transport = document.getElementById('transport');
 var timeline = document.getElementById('timeline');
-var remoteSeeking = false, ignoreConfirmUntil = 0;
+var remoteSeeking = false, ignoreConfirmUntil = 0, seekPlaybackStarted = false;
 var draggingTimeline = false, videoDuration = 0, pendingSeek = null, pendingSeekUntil = 0;
 var videoLoading = document.getElementById('video-loading');
 var videoLoadingText = document.getElementById('video-loading-text');
@@ -91,7 +91,8 @@ var navRects = null, lastUiSecond = -1, lastUiDuration = -1, lastUiState = -1;
 var elapsedLabel = document.getElementById('elapsed');
 var durationLabel = document.getElementById('duration');
 var pauseButton = document.getElementById('video-pause');
-if (/[?&]app=tizen(?:&|$)/.test(location.search)) document.documentElement.className += ' tv-app';
+var isTVApp = /[?&]app=tizen(?:&|$)/.test(location.search);
+if (isTVApp) document.documentElement.className += ' tv-app';
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
@@ -277,9 +278,10 @@ function startPlayback(v, audioUrl) {
       onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); timeline.focus(); },
       onStateChange: function (e) {
         states = (states + ' ' + e.data).slice(-30);
+        if (e.data === 1 && pendingSeek !== null) seekPlaybackStarted = true;
         videoLoading.style.display = e.data === 1 || e.data === 2 || e.data === 0 ? 'none' : 'flex';
         videoLoadingText.textContent = 'Загружаем видео…';
-        if (e.data === 0 && current) { saveTime(current.id, 0); close(true); }
+        if (e.data === 0 && current && pendingSeek === null) { saveTime(current.id, 0); close(true); }
       },
       onError: function (e) { playerError = 'YouTube ' + e.data; videoLoading.style.display = 'flex'; videoLoadingText.textContent = 'Не удалось загрузить видео: ' + playerError; }
     }
@@ -305,13 +307,18 @@ function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else
 function seekToTime(target) {
   if (!player || !player.seekTo || !videoDuration) return;
   pendingSeek = Math.max(0, Math.min(videoDuration - 1, target));
-  pendingSeekUntil = Date.now() + 10000;
+  pendingSeekUntil = Date.now() + 25000; seekPlaybackStarted = false;
   elapsedLabel.textContent = timeLabel(pendingSeek);
   setTimelineValue(Math.round(pendingSeek / videoDuration * 1000));
   voice.stop();
   videoLoadingText.textContent = 'Переходим к выбранному времени…'; videoLoading.style.display = 'flex';
-  player.seekTo(pendingSeek, true);
-  player.playVideo();
+  if (isTVApp && current && player.loadVideoById) {
+    // Restart the stream at the target on older Tizen media engines.
+    player.loadVideoById({ videoId: current.id, startSeconds: pendingSeek });
+  } else {
+    player.seekTo(pendingSeek, true);
+    player.playVideo();
+  }
 }
 function seek(d) {
   var base = pendingSeek !== null && Date.now() < pendingSeekUntil ? pendingSeek : player.getCurrentTime();
@@ -386,7 +393,14 @@ setInterval(function () {
   var t = player.getCurrentTime() || 0;
   var duration = player.getDuration ? player.getDuration() || 0 : 0;
   if (duration > 0) videoDuration = duration;
-  if (pendingSeek !== null && (Math.abs(t - pendingSeek) < 2 || Date.now() >= pendingSeekUntil)) pendingSeek = null;
+  if (pendingSeek !== null && seekPlaybackStarted && state === 1 && Math.abs(t - pendingSeek) < 10) {
+    pendingSeek = null; frozen = 0; lastVideo = -1;
+  }
+  if (pendingSeek !== null && Date.now() >= pendingSeekUntil) {
+    pendingSeek = null;
+    videoLoadingText.textContent = 'Видео не ответило на перемотку. Нажмите Назад и откройте выпуск снова.';
+    videoLoading.style.display = 'flex';
+  }
   var shownTime = pendingSeek !== null ? pendingSeek : t;
   if (lastUiDuration !== Math.floor(duration)) {
     lastUiDuration = Math.floor(duration);
