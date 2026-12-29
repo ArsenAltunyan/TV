@@ -47,7 +47,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 <style>.tv-app body{background:#101319}.tv-app .card{transition:none}.tv-app .card:focus,.tv-app .card:hover{transform:none}.tv-app .live-dot{box-shadow:none}</style>
 <style>
 .loading-ring{display:inline-block;width:42px;height:42px;border:4px solid #424b5a;border-top-color:#ff6056;border-radius:50%;animation:loading-turn 1.2s linear infinite;margin-bottom:20px}@keyframes loading-turn{to{transform:rotate(360deg)}}#video-loading{display:none;position:absolute;z-index:2;inset:0 0 92px;background:#0c0e12;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}#video-loading p{font:22px Arial;color:#b9c2d2}#waiting.failed .loading-ring{display:none}
-</style><style>#timeline{display:flex;align-items:center;padding:0 12px;touch-action:none}#timeline-track{position:relative;width:100%;height:6px;background:#657083;border-radius:4px}#timeline-fill{height:100%;width:0;background:#ff6056;border-radius:4px}#timeline-thumb{position:absolute;top:50%;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff}#timeline.editing{outline-color:#ff6056}#seek-hint{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:7px;background:#161c26;color:#fff;font:16px Arial;white-space:nowrap;display:none}</style></head>
+</style><style>#timeline{display:flex;align-items:center;padding:0 12px;touch-action:none}#timeline-track{position:relative;width:100%;height:6px;background:#657083;border-radius:4px}#timeline-fill{height:100%;width:0;background:#ff6056;border-radius:4px}#timeline-thumb{position:absolute;top:50%;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff}#timeline.editing{outline-color:#ff6056}#seek-hint{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:7px;background:#161c26;color:#fff;font:16px Arial;white-space:nowrap;display:none}</style><style>.tv-app #transport{display:none!important}.tv-app #video-loading{inset:0}</style></head>
 <body>
 <nav class="rail" aria-label="Телеканал"><div class="brand">▶</div><div class="rail-home" aria-hidden="true">⌂</div><div class="rail-label">ARMSTRONG TV</div></nav>
 <main id="list">
@@ -272,13 +272,13 @@ function startPlayback(v, audioUrl, resuming) {
   videoDuration = 0; pendingSeek = null; setTimelineValue(0);
   videoLoadingText.textContent = 'Загружаем видео…'; videoLoading.style.display = 'flex';
   lastUiSecond = lastUiDuration = lastUiState = -1;
-  transport.style.display = 'flex'; watch.className = 'with-transport';
+  transport.style.display = isTVApp ? 'none' : 'flex'; watch.className = isTVApp ? '' : 'with-transport';
   voice.open(audioUrl, startAt);
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 1, disablekb: 0, rel: 0, playsinline: 1, fs: 0, start: startAt },
     events: {
-      onReady: function (e) { if (generation !== playerGeneration) return; e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); if (resuming) pauseButton.focus(); else timeline.focus(); },
+      onReady: function (e) { if (generation !== playerGeneration) return; e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); if (isTVApp) focusNativePlayer(); else if (resuming) pauseButton.focus(); else timeline.focus(); },
       onStateChange: function (e) {
         if (generation !== playerGeneration) return;
         states = (states + ' ' + e.data).slice(-30);
@@ -307,6 +307,11 @@ function close(ended) {
 }
 document.getElementById('wait-back').onclick = function () { close(false); };
 
+function focusNativePlayer() {
+  if (!player || !player.getIframe) return;
+  var frame = player.getIframe();
+  if (frame) { frame.setAttribute('tabindex', '0'); frame.focus(); }
+}
 function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
 function seekToTime(target) {
   if (!player || !player.seekTo || !videoDuration) return;
@@ -469,6 +474,7 @@ document.addEventListener('keydown', function (e) {
   voice.unlock();
   if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); return; }
   if (!player || !player.getPlayerState) return;
+  if (isTVApp) { focusNativePlayer(); return; }
   if (k === 9) return;
   if (k === OK && Date.now() < ignoreConfirmUntil) { e.preventDefault(); return; }
   if (k === OK && (e.target === document.getElementById('video-back') || e.target === pauseButton)) { e.preventDefault(); e.target.click(); return; }
