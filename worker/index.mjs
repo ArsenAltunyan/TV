@@ -22,15 +22,14 @@ function json(value, status = 200) {
 }
 
 async function github(path, env, options = {}) {
-  const needsToken = (options.method || "GET") !== "GET";
-  if (needsToken && !env.TV_DISPATCH_TOKEN)
+  if (!env.TV_DISPATCH_TOKEN)
     throw new Error("GitHub dispatch token is not configured");
   const response = await fetch(path, {
     ...options,
     headers: {
       Accept: "application/vnd.github+json",
       "User-Agent": "tv-translate-gateway",
-      ...(needsToken ? { Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}` } : {}),
+      Authorization: `Bearer ${env.TV_DISPATCH_TOKEN}`,
       "X-GitHub-Api-Version": "2026-03-10",
       ...options.headers
     }

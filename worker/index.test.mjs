@@ -26,7 +26,7 @@ test("one click dispatches only the selected catalog video", async () => {
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), { state: "processing", run_id: 123 });
     assert.equal(calls.filter((call) => call.method === "POST").length, 1);
-    assert.equal(calls.find((call) => call.url.includes("/runs?")).authorization, undefined);
+    assert.equal(calls.find((call) => call.url.includes("/runs?")).authorization, "Bearer test-token");
     assert.equal(calls.find((call) => call.method === "POST").authorization, "Bearer test-token");
     assert.equal(calls.find((call) => call.url.includes("/runs?")).userAgent, "tv-translate-gateway");
     assert.equal(calls.find((call) => call.method === "POST").userAgent, "tv-translate-gateway");
