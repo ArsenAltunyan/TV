@@ -47,7 +47,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 <style>.tv-app body{background:#101319}.tv-app .card{transition:none}.tv-app .card:focus,.tv-app .card:hover{transform:none}.tv-app .live-dot{box-shadow:none}</style>
 <style>
 .loading-ring{display:inline-block;width:42px;height:42px;border:4px solid #424b5a;border-top-color:#ff6056;border-radius:50%;animation:loading-turn 1.2s linear infinite;margin-bottom:20px}@keyframes loading-turn{to{transform:rotate(360deg)}}#video-loading{display:none;position:absolute;z-index:2;inset:0 0 92px;background:#0c0e12;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}#video-loading p{font:22px Arial;color:#b9c2d2}#waiting.failed .loading-ring{display:none}
-</style></head>
+</style><style>#timeline{display:flex;align-items:center;padding:0 12px;touch-action:none}#timeline-track{position:relative;width:100%;height:6px;background:#657083;border-radius:4px}#timeline-fill{height:100%;width:0;background:#ff6056;border-radius:4px}#timeline-thumb{position:absolute;top:50%;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff}#timeline.editing{outline-color:#ff6056}#seek-hint{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:7px;background:#161c26;color:#fff;font:16px Arial;white-space:nowrap;display:none}</style></head>
 <body>
 <nav class="rail" aria-label="Телеканал"><div class="brand">▶</div><div class="rail-home" aria-hidden="true">⌂</div><div class="rail-label">ARMSTRONG TV</div></nav>
 <main id="list">
@@ -64,7 +64,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 <style>
 #transport{display:none;position:absolute;z-index:3;bottom:0;left:0;right:0;height:92px;padding:18px 28px;background:rgba(12,16,23,.82);color:#fff;align-items:center;gap:20px}#transport button{border:1px solid #606b80;border-radius:9px;background:#293141;color:white;font:18px Arial;padding:10px 16px}#timeline{flex:1;min-width:80px;height:32px;accent-color:#ff6056;cursor:pointer}#timeline:focus,#transport button:focus{outline:3px solid #fff;outline-offset:3px}#elapsed,#duration{font:18px Arial;white-space:nowrap}#watch.with-transport #player{height:100%}
 </style>
-<div id="watch"><div id="player"></div><div id="video-loading"><span class="loading-ring" aria-hidden="true"></span><p id="video-loading-text" role="status">Загружаем видео…</p></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><input id="timeline" type="range" min="0" max="1000" step="1" value="0" aria-label="Перемотка видео"><span id="duration">0:00</span></div></div>
+<div id="watch"><div id="player"></div><div id="video-loading"><span class="loading-ring" aria-hidden="true"></span><p id="video-loading-text" role="status">Загружаем видео…</p></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><span id="seek-hint" role="status">← → выбрать · OK перейти · Назад отменить</span><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><div id="timeline" role="slider" tabindex="0" aria-label="Перемотка видео" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0"><div id="timeline-track"><div id="timeline-fill"></div><span id="timeline-thumb"></span></div></div><span id="duration">0:00</span></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
 <script src="voice.js?v=3"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
@@ -83,6 +83,7 @@ var older = document.getElementById('older');
 var olderMain = document.getElementById('older-main');
 var transport = document.getElementById('transport');
 var timeline = document.getElementById('timeline');
+var remoteSeeking = false;
 var draggingTimeline = false, videoDuration = 0, pendingSeek = null, pendingSeekUntil = 0;
 var videoLoading = document.getElementById('video-loading');
 var videoLoadingText = document.getElementById('video-loading-text');
@@ -264,7 +265,7 @@ function handleTranslation(v, serial, err, result) {
 
 function startPlayback(v, audioUrl) {
   waiting.style.display = 'none';
-  videoDuration = 0; pendingSeek = null; timeline.value = 0;
+  videoDuration = 0; pendingSeek = null; setTimelineValue(0);
   videoLoadingText.textContent = 'Загружаем видео…'; videoLoading.style.display = 'flex';
   lastUiSecond = lastUiDuration = lastUiState = -1;
   transport.style.display = 'flex'; watch.className = 'with-transport';
@@ -295,7 +296,7 @@ function close(ended) {
     var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, info);
   }
   watch.style.display = 'none'; waiting.style.display = 'none'; document.body.style.overflow = '';
-  transport.style.display = 'none'; videoLoading.style.display = 'none'; watch.className = ''; draggingTimeline = false; pendingSeek = null;
+  transport.style.display = 'none'; videoLoading.style.display = 'none'; watch.className = ''; remoteSeeking = draggingTimeline = false; pendingSeek = null; timeline.className = ''; document.getElementById('seek-hint').style.display = 'none';
   focusItem(focused);
 }
 document.getElementById('wait-back').onclick = function () { close(false); };
@@ -306,7 +307,7 @@ function seekToTime(target) {
   pendingSeek = Math.max(0, Math.min(videoDuration - 1, target));
   pendingSeekUntil = Date.now() + 10000;
   elapsedLabel.textContent = timeLabel(pendingSeek);
-  timeline.value = Math.round(pendingSeek / videoDuration * 1000);
+  setTimelineValue(Math.round(pendingSeek / videoDuration * 1000));
   voice.stop(); player.seekTo(pendingSeek, true);
 }
 function seek(d) {
@@ -317,19 +318,56 @@ function timeLabel(value) {
   value = Math.max(0, Math.floor(value || 0));
   return Math.floor(value / 60) + ':' + ('0' + value % 60).slice(-2);
 }
-timeline.oninput = function () {
-  draggingTimeline = true;
-  document.getElementById('elapsed').textContent = timeLabel(Number(timeline.value) / 1000 * videoDuration);
-};
-timeline.onchange = function () {
-  seekToTime(Number(timeline.value) / 1000 * videoDuration);
-  draggingTimeline = false;
-};
-timeline.onkeydown = function (e) {
-  if (e.keyCode === LEFT || e.keyCode === RIGHT) {
-    seek(e.keyCode === LEFT ? -15 : 15); e.preventDefault(); e.stopPropagation();
+function setTimelineValue(value) {
+  timeline.value = Math.max(0, Math.min(1000, Number(value) || 0));
+  var percent = timeline.value / 10 + '%';
+  document.getElementById('timeline-fill').style.width = percent;
+  document.getElementById('timeline-thumb').style.left = percent;
+  timeline.setAttribute('aria-valuenow', Math.round(timeline.value));
+}
+function finishSeek(confirm) {
+  if (confirm) seekToTime(Number(timeline.value) / 1000 * videoDuration);
+  remoteSeeking = draggingTimeline = false;
+  timeline.className = '';
+  document.getElementById('seek-hint').style.display = 'none';
+  lastUiSecond = -1;
+  pauseButton.focus();
+}
+function previewSeek(delta) {
+  if (!videoDuration) return;
+  if (!remoteSeeking) {
+    var base = pendingSeek !== null ? pendingSeek : player.getCurrentTime();
+    setTimelineValue(base / videoDuration * 1000);
   }
+  remoteSeeking = draggingTimeline = true;
+  timeline.className = 'editing';
+  document.getElementById('seek-hint').style.display = 'block';
+  setTimelineValue(Number(timeline.value) + delta / videoDuration * 1000);
+  elapsedLabel.textContent = timeLabel(timeline.value / 1000 * videoDuration);
+}
+timeline.onkeydown = function (e) {
+  var k = e.keyCode;
+  if (k === LEFT || k === RIGHT) previewSeek(k === LEFT ? -15 : 15);
+  else if (k === OK) { if (remoteSeeking) finishSeek(true); else previewSeek(0); }
+  else if (BACK.indexOf(k) >= 0 || k === UP || k === DOWN) finishSeek(false);
+  else return;
+  e.preventDefault(); e.stopPropagation();
 };
+function pointTimeline(e) {
+  var point = e.touches && e.touches.length ? e.touches[0] : e;
+  var rect = document.getElementById('timeline-track').getBoundingClientRect();
+  if (!rect.width) return;
+  draggingTimeline = true;
+  setTimelineValue((point.clientX - rect.left) / rect.width * 1000);
+  elapsedLabel.textContent = timeLabel(timeline.value / 1000 * videoDuration);
+}
+function startPointSeek(e) { if (!videoDuration) return; remoteSeeking = false; timeline.focus(); pointTimeline(e); e.preventDefault(); }
+timeline.addEventListener('mousedown', startPointSeek);
+timeline.addEventListener('touchstart', startPointSeek);
+document.addEventListener('mousemove', function (e) { if (draggingTimeline && !remoteSeeking) pointTimeline(e); });
+document.addEventListener('touchmove', function (e) { if (draggingTimeline && !remoteSeeking) pointTimeline(e); });
+document.addEventListener('mouseup', function () { if (draggingTimeline && !remoteSeeking) finishSeek(true); });
+document.addEventListener('touchend', function () { if (draggingTimeline && !remoteSeeking) finishSeek(true); });
 document.getElementById('video-back').onclick = function () { close(false); };
 document.getElementById('video-pause').onclick = function () { if (player && player.getPlayerState) toggle(); };
 
@@ -347,7 +385,7 @@ setInterval(function () {
     durationLabel.textContent = timeLabel(duration);
   }
   if (!draggingTimeline && lastUiSecond !== Math.floor(shownTime)) {
-    lastUiSecond = Math.floor(shownTime); timeline.value = videoDuration ? Math.round(shownTime / videoDuration * 1000) : 0;
+    lastUiSecond = Math.floor(shownTime); setTimelineValue(videoDuration ? Math.round(shownTime / videoDuration * 1000) : 0);
     elapsedLabel.textContent = timeLabel(shownTime);
   }
   if (lastUiState !== state) { lastUiState = state; pauseButton.textContent = state === 1 ? 'Ⅱ' : '▶'; }
@@ -391,7 +429,7 @@ document.addEventListener('keydown', function (e) {
   if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); return; }
   if (!player || !player.getPlayerState) return;
   if (k === 9) return;
-  if (k === OK && (e.target === document.getElementById('video-back') || e.target === document.getElementById('video-pause'))) return;
+  if (k === OK && (e.target === document.getElementById('video-back') || e.target === pauseButton)) { e.preventDefault(); e.target.click(); return; }
   if (k === OK || PLAY_PAUSE.indexOf(k) >= 0) toggle();
   else if (k === PLAY) player.playVideo();
   else if (k === PAUSE) player.pauseVideo();
