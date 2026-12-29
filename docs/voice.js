@@ -20,10 +20,10 @@ function Voice() {
   self.state = function () { return ctx ? ctx.state : 'none'; };
   self.time = function () { return self.active ? ctx.currentTime - base : 0; };
 
-  self.open = function (u) {
+  self.open = function (u, startAt) {
     self.stop();
     run++; url = u; parts = {}; self.fixes = 0;
-    if (ctx) { self.error = ''; load(0); }
+    if (ctx) { self.error = ''; load(Math.floor(Math.max(0, startAt || 0) / PART_SEC)); }
   };
   self.stop = function () {
     for (var n in playing) { try { playing[n].stop(0); } catch (e) {} playing[n].disconnect(); }

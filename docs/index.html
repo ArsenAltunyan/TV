@@ -66,7 +66,7 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 </style>
 <div id="watch"><div id="player"></div><div id="video-loading"><span class="loading-ring" aria-hidden="true"></span><p id="video-loading-text" role="status">Загружаем видео…</p></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><span id="seek-hint" role="status">← → выбрать · OK перейти · Назад отменить</span><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><div id="timeline" role="slider" tabindex="0" aria-label="Перемотка видео" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0"><div id="timeline-track"><div id="timeline-fill"></div><span id="timeline-thumb"></span></div></div><span id="duration">0:00</span></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
-<script src="voice.js?v=3"></script>
+<script src="voice.js?v=4"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
 <script>
 var CHANNELS = ['Mat Armstrong', 'Mat Armstrong MK2'];
@@ -96,6 +96,7 @@ if (isTVApp) document.documentElement.className += ' tv-app';
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
+var currentAudioUrl = '', playerGeneration = 0, restartTimer = 0;
 var requestSerial = 0, pollTimer = 0;
 var playerError = '', lastVideo = -1, frozen = 0, states = '', infoUntil = 0, startAt = 0, ticks = 0;
 var version = (navigator.userAgent.match(/Tizen [\d.]+|Chrome\/\d+/g) || ['?']).join(', ');
@@ -264,33 +265,36 @@ function handleTranslation(v, serial, err, result) {
   }, 15000);
 }
 
-function startPlayback(v, audioUrl) {
+function startPlayback(v, audioUrl, resuming) {
+  var generation = ++playerGeneration;
+  currentAudioUrl = audioUrl; playerError = ''; frozen = 0; lastVideo = -1;
   waiting.style.display = 'none';
   videoDuration = 0; pendingSeek = null; setTimelineValue(0);
   videoLoadingText.textContent = 'Загружаем видео…'; videoLoading.style.display = 'flex';
   lastUiSecond = lastUiDuration = lastUiState = -1;
   transport.style.display = 'flex'; watch.className = 'with-transport';
-  voice.open(audioUrl);
+  voice.open(audioUrl, startAt);
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 1, disablekb: 0, rel: 0, playsinline: 1, fs: 0, start: startAt },
     events: {
-      onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); timeline.focus(); },
+      onReady: function (e) { if (generation !== playerGeneration) return; e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); if (resuming) pauseButton.focus(); else timeline.focus(); },
       onStateChange: function (e) {
+        if (generation !== playerGeneration) return;
         states = (states + ' ' + e.data).slice(-30);
         if (e.data === 1 && pendingSeek !== null) seekPlaybackStarted = true;
         videoLoading.style.display = e.data === 1 || e.data === 2 || e.data === 0 ? 'none' : 'flex';
         videoLoadingText.textContent = 'Загружаем видео…';
         if (e.data === 0 && current && pendingSeek === null) { saveTime(current.id, 0); close(true); }
       },
-      onError: function (e) { playerError = 'YouTube ' + e.data; videoLoading.style.display = 'flex'; videoLoadingText.textContent = 'Не удалось загрузить видео: ' + playerError; }
+      onError: function (e) { if (generation !== playerGeneration) return; playerError = 'YouTube ' + e.data; videoLoading.style.display = 'flex'; videoLoadingText.textContent = 'Не удалось загрузить видео: ' + playerError; }
     }
   });
 }
 
 function close(ended) {
   if (!ended && current && player && player.getCurrentTime) saveTime(current.id, player.getCurrentTime() || 0);
-  requestSerial++; clearTimeout(pollTimer);
+  requestSerial++; playerGeneration++; clearTimeout(pollTimer); clearTimeout(restartTimer); currentAudioUrl = '';
   watching = false; current = null; voice.close();
   if (player && player.destroy) player.destroy();
   player = null;
@@ -312,13 +316,28 @@ function seekToTime(target) {
   setTimelineValue(Math.round(pendingSeek / videoDuration * 1000));
   voice.stop();
   videoLoadingText.textContent = 'Переходим к выбранному времени…'; videoLoading.style.display = 'flex';
-  if (isTVApp && current && player.loadVideoById) {
-    // Restart the stream at the target on older Tizen media engines.
-    player.loadVideoById({ videoId: current.id, startSeconds: pendingSeek });
+  if (isTVApp && current) {
+    restartTVPlayer(pendingSeek);
   } else {
     player.seekTo(pendingSeek, true);
     player.playVideo();
   }
+}
+function restartTVPlayer(target) {
+  var video = current, audio = currentAudioUrl, serial = requestSerial;
+  // Release the old HTML5 player before constructing a fresh iframe.
+  playerGeneration++;
+  var previousPlayer = player; player = null;
+  if (previousPlayer && previousPlayer.destroy) previousPlayer.destroy();
+  var remaining = document.getElementById('player');
+  if (remaining && remaining.parentNode) remaining.parentNode.removeChild(remaining);
+  var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, watch.firstChild);
+  startAt = Math.floor(target); saveTime(video.id, startAt);
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(function () {
+    if (!watching || requestSerial !== serial || current !== video) return;
+    startPlayback(video, audio, true);
+  }, 600);
 }
 function seek(d) {
   var base = pendingSeek !== null && Date.now() < pendingSeekUntil ? pendingSeek : player.getCurrentTime();
@@ -421,7 +440,7 @@ setInterval(function () {
   if (info.style.display !== 'none') info.textContent = 'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
     'Перевод: ' + (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state() + '\n' +
     'Подстроек: ' + voice.fixes + ', оригинал: ' + player.getVolume() + '%\n' +
-    'Состояния:' + states + '\n' + version + ', версия 4' + (err ? '\nОшибка: ' + err : '');
+    'Состояния:' + states + '\n' + version + ', версия 5' + (err ? '\nОшибка: ' + err : '');
 }, 250);
 
 document.addEventListener('keydown', function (e) {
