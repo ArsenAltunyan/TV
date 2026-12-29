@@ -20,10 +20,16 @@ const apifyToken = process.env.APIFY_TOKEN;
 if (!apifyToken) throw new Error("Set APIFY_TOKEN before requesting a translation");
 
 const yandexToken = process.env.YANDEX_API_TOKEN;
-if (!yandexToken) throw new Error("Set YANDEX_API_TOKEN to use lively voices");
 const context = await createProcessingContext({
   "worker-host": WORKER, lang, reslang: "ru", preview: true,
   "lively-voice": true, "api-token": yandexToken
+});
+// vot-cli 2.2.0 still gates lively voices on authentication. VOT userscript
+// 1.12.11 requests them for Russian output with an optional account token.
+const translateVideo = context.client.translateVideo.bind(context.client);
+context.client.translateVideo = (options) => translateVideo({
+  ...options,
+  extraOpts: { ...options.extraOpts, useLivelyVoice: options.responseLang === "ru" }
 });
 // vot-cli has no audio-source option. Its processing context lets us replace only
 // the source stream while preserving its translation and upload protocol.
