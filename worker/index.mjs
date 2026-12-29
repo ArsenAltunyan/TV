@@ -35,8 +35,15 @@ async function github(path, env, options = {}) {
     }
   });
   if (!response.ok) {
-    const details = await response.json().catch(() => ({}));
-    const message = typeof details.message === "string" ? `: ${details.message.slice(0, 200)}` : "";
+    const body = await response.text();
+    let message = "";
+    try {
+      const details = JSON.parse(body);
+      if (typeof details.message === "string") message = details.message;
+    } catch {
+      message = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    }
+    message = message ? `: ${message.slice(0, 200)}` : "";
     throw new Error(`GitHub API returned HTTP ${response.status}${message}`);
   }
   return response.status === 204 ? null : response.json();
