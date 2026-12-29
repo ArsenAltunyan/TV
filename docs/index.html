@@ -58,7 +58,10 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
   </div><aside class="new-panel"><div class="new-heading"><span class="live-dot"></span><h2>Новые выпуски</h2></div><p class="panel-note">Самое свежее с двух каналов</p><div id="recent-cards"></div></aside></div>
   <div class="footer-hint"><div><span>↑ ↓ ← →</span> Навигация</div><div><span>OK</span> Смотреть</div><div><span>Назад</span> К выпускам</div></div>
 </main>
-<div id="watch"><div id="player"></div><div id="waiting"><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div></div>
+<style>
+#transport{display:none;position:absolute;z-index:3;bottom:0;left:0;right:0;height:92px;padding:18px 28px;background:#151a23;color:#fff;align-items:center;gap:20px}#transport button{border:1px solid #606b80;border-radius:9px;background:#293141;color:white;font:18px Arial;padding:10px 16px}#timeline{flex:1;min-width:80px;height:32px;accent-color:#ff6056;cursor:pointer}#timeline:focus,#transport button:focus{outline:3px solid #fff;outline-offset:3px}#elapsed,#duration{font:18px Arial;white-space:nowrap}#watch.with-transport #player{height:calc(100% - 92px)}
+</style>
+<div id="watch"><div id="player"></div><div id="waiting"><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Перемотка видео"><span id="duration">0:00</span></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
 <script src="voice.js?v=3"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
@@ -75,6 +78,9 @@ var waitMessage = document.getElementById('wait-message');
 var msg = document.getElementById('msg');
 var older = document.getElementById('older');
 var olderMain = document.getElementById('older-main');
+var transport = document.getElementById('transport');
+var timeline = document.getElementById('timeline');
+var draggingTimeline = false;
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
@@ -232,12 +238,13 @@ function handleTranslation(v, serial, err, result) {
 
 function startPlayback(v, audioUrl) {
   waiting.style.display = 'none';
+  transport.style.display = 'flex'; watch.className = 'with-transport';
   voice.open(audioUrl);
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 1, disablekb: 0, rel: 0, playsinline: 1, fs: 0, start: startAt },
     events: {
-      onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); },
+      onReady: function (e) { e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); timeline.focus(); },
       onStateChange: function (e) {
         states = (states + ' ' + e.data).slice(-30);
         if (e.data === 0 && current) { saveTime(current.id, 0); close(true); }
@@ -257,18 +264,46 @@ function close(ended) {
     var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, info);
   }
   watch.style.display = 'none'; waiting.style.display = 'none'; document.body.style.overflow = '';
+  transport.style.display = 'none'; watch.className = ''; draggingTimeline = false;
   focusItem(focused);
 }
 document.getElementById('wait-back').onclick = function () { close(false); };
 
 function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
 function seek(d) { player.seekTo(Math.max(0, player.getCurrentTime() + d), true); }
+function timeLabel(value) {
+  value = Math.max(0, Math.floor(value || 0));
+  return Math.floor(value / 60) + ':' + ('0' + value % 60).slice(-2);
+}
+timeline.oninput = function () {
+  draggingTimeline = true;
+  document.getElementById('elapsed').textContent = timeLabel(Number(timeline.value));
+};
+timeline.onchange = function () {
+  if (player && player.seekTo) player.seekTo(Number(timeline.value), true);
+  draggingTimeline = false;
+};
+timeline.onkeydown = function (e) {
+  if (e.keyCode === LEFT || e.keyCode === RIGHT) {
+    seek(e.keyCode === LEFT ? -15 : 15); e.preventDefault(); e.stopPropagation();
+  }
+};
+document.getElementById('video-back').onclick = function () { close(false); };
+document.getElementById('video-pause').onclick = function () { if (player && player.getPlayerState) toggle(); };
 
 // The YouTube player supplies the clock; translation follows pauses and seeks.
 setInterval(function () {
   if (!watching || !player || !player.getPlayerState) return;
   var state = player.getPlayerState();
   var t = player.getCurrentTime() || 0;
+  var duration = player.getDuration ? player.getDuration() || 0 : 0;
+  timeline.max = Math.max(1, Math.floor(duration));
+  if (!draggingTimeline) {
+    timeline.value = Math.floor(t);
+    document.getElementById('elapsed').textContent = timeLabel(t);
+  }
+  document.getElementById('duration').textContent = timeLabel(duration);
+  document.getElementById('video-pause').textContent = state === 1 ? 'Ⅱ' : '▶';
   frozen = t === lastVideo ? frozen + 1 : 0; lastVideo = t;
   var running = state === 1 && t > 0 && frozen < 3;
   if (running && player.getVolume() !== ORIGINAL_VOLUME) player.setVolume(ORIGINAL_VOLUME);
@@ -307,12 +342,14 @@ document.addEventListener('keydown', function (e) {
   voice.unlock();
   if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); return; }
   if (!player || !player.getPlayerState) return;
+  if (k === 9) return;
+  if (k === OK && (e.target === document.getElementById('video-back') || e.target === document.getElementById('video-pause'))) return;
   if (k === OK || PLAY_PAUSE.indexOf(k) >= 0) toggle();
   else if (k === PLAY) player.playVideo();
   else if (k === PAUSE) player.pauseVideo();
   else if (k === LEFT) seek(-15);
   else if (k === RIGHT) seek(15);
-  else if (k === UP || k === DOWN) infoUntil = Date.now() + 15000;
+  else if (k === UP || k === DOWN) timeline.focus();
   else return;
   e.preventDefault();
 });
