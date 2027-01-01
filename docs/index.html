@@ -46,8 +46,8 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
 </style>
 <style>.tv-app body{background:#101319}.tv-app .card{transition:none}.tv-app .card:focus,.tv-app .card:hover{transform:none}.tv-app .live-dot{box-shadow:none}</style>
 <style>
-.loading-ring{display:inline-block;width:42px;height:42px;border:4px solid #424b5a;border-top-color:#ff6056;border-radius:50%;animation:loading-turn 1.2s linear infinite;margin-bottom:20px}@keyframes loading-turn{to{transform:rotate(360deg)}}#video-loading{display:none;position:absolute;z-index:2;inset:0 0 92px;background:#0c0e12;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}#video-loading p{font:22px Arial;color:#b9c2d2}#waiting.failed .loading-ring{display:none}
-</style><style>#timeline{display:flex;align-items:center;padding:0 12px;touch-action:none}#timeline-track{position:relative;width:100%;height:6px;background:#657083;border-radius:4px}#timeline-fill{height:100%;width:0;background:#ff6056;border-radius:4px}#timeline-thumb{position:absolute;top:50%;left:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff}#timeline.editing{outline-color:#ff6056}#seek-hint{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:7px;background:#161c26;color:#fff;font:16px Arial;white-space:nowrap;display:none}</style><style>.tv-app #player iframe{pointer-events:none}</style></head>
+.loading-ring{display:inline-block;width:42px;height:42px;border:4px solid #424b5a;border-top-color:#ff6056;border-radius:50%;animation:loading-turn 1.2s linear infinite;margin-bottom:20px}@keyframes loading-turn{to{transform:rotate(360deg)}}#video-loading{display:none;position:absolute;z-index:2;inset:0;background:#0c0e12;align-items:center;justify-content:center;flex-direction:column;pointer-events:none}#video-loading p{font:22px Arial;color:#b9c2d2}#waiting.failed .loading-ring{display:none}
+</style></head>
 <body>
 <nav class="rail" aria-label="Телеканал"><div class="brand">▶</div><div class="rail-home" aria-hidden="true">⌂</div><div class="rail-label">ARMSTRONG TV</div></nav>
 <main id="list">
@@ -61,10 +61,8 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
   </div><aside class="new-panel"><div class="new-heading"><span class="live-dot"></span><h2>Новые выпуски</h2></div><p class="panel-note">Самое свежее с двух каналов</p><div id="recent-cards"></div></aside></div>
   <div class="footer-hint"><div><span>↑ ↓ ← →</span> Навигация</div><div><span>OK</span> Смотреть</div><div><span>Назад</span> К выпускам</div></div>
 </main>
-<style>
-#transport{display:none;position:absolute;z-index:3;bottom:0;left:0;right:0;height:92px;padding:18px 28px;background:rgba(12,16,23,.82);color:#fff;align-items:center;gap:20px}#transport button{border:1px solid #606b80;border-radius:9px;background:#293141;color:white;font:18px Arial;padding:10px 16px}#timeline{flex:1;min-width:80px;height:32px;accent-color:#ff6056;cursor:pointer}#timeline:focus,#transport button:focus{outline:3px solid #fff;outline-offset:3px}#elapsed,#duration{font:18px Arial;white-space:nowrap}#watch.with-transport #player{height:100%}
-</style>
-<div id="watch"><div id="player"></div><div id="video-loading"><span class="loading-ring" aria-hidden="true"></span><p id="video-loading-text" role="status">Загружаем видео…</p></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div><div id="info"></div><div id="transport"><span id="seek-hint" role="status">← → выбрать · OK перейти · Назад отменить</span><button id="video-back" type="button">Назад</button><button id="video-pause" type="button" aria-label="Пауза">Ⅱ</button><span id="elapsed">0:00</span><div id="timeline" role="slider" tabindex="0" aria-label="Перемотка видео" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0"><div id="timeline-track"><div id="timeline-fill"></div><span id="timeline-thumb"></span></div></div><span id="duration">0:00</span></div></div>
+
+<div id="watch"><div id="player"></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
 <script src="voice.js?v=4"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
@@ -74,29 +72,19 @@ var ORIGINAL_VOLUME = 12;
 var OK = 13, LEFT = 37, UP = 38, RIGHT = 39, DOWN = 40;
 var BACK = [8, 27, 461, 10009], PLAY_PAUSE = [32, 10252], PLAY = 415, PAUSE = 19;
 var voice = new Voice();
-var info = document.getElementById('info');
 var watch = document.getElementById('watch');
 var waiting = document.getElementById('waiting');
 var waitMessage = document.getElementById('wait-message');
 var msg = document.getElementById('msg');
 var older = document.getElementById('older');
 var olderMain = document.getElementById('older-main');
-var transport = document.getElementById('transport');
-var timeline = document.getElementById('timeline');
-var remoteSeeking = false, ignoreConfirmUntil = 0, seekPlaybackStarted = false;
-var draggingTimeline = false, videoDuration = 0, pendingSeek = null, pendingSeekUntil = 0;
-var videoLoading = document.getElementById('video-loading');
-var videoLoadingText = document.getElementById('video-loading-text');
-var navRects = null, lastUiSecond = -1, lastUiDuration = -1, lastUiState = -1;
-var elapsedLabel = document.getElementById('elapsed');
-var durationLabel = document.getElementById('duration');
-var pauseButton = document.getElementById('video-pause');
+var navRects = null;
 var isTVApp = /[?&]app=tizen(?:&|$)/.test(location.search);
 if (isTVApp) document.documentElement.className += ' tv-app';
 var holders = [document.getElementById('main-cards'), document.getElementById('mk2-cards')];
 var nav = [], focused = 0, catalog = '', olderPages = 0, nextPage = 1, loadingOlder = false;
 var player = null, apiReady = false, watching = false, current = null;
-var currentAudioUrl = '', playerGeneration = 0, restartTimer = 0;
+var playerGeneration = 0;
 var requestSerial = 0, pollTimer = 0;
 var playerError = '', lastVideo = -1, frozen = 0, states = '', infoUntil = 0, startAt = 0, ticks = 0;
 var version = (navigator.userAgent.match(/Tizen [\d.]+|Chrome\/\d+/g) || ['?']).join(', ');
@@ -265,183 +253,54 @@ function handleTranslation(v, serial, err, result) {
   }, 15000);
 }
 
-function startPlayback(v, audioUrl, resuming) {
+function startPlayback(v, audioUrl) {
   var generation = ++playerGeneration;
-  currentAudioUrl = audioUrl; playerError = ''; frozen = 0; lastVideo = -1;
   waiting.style.display = 'none';
-  videoDuration = 0; pendingSeek = null; setTimelineValue(0);
-  videoLoadingText.textContent = 'Загружаем видео…'; videoLoading.style.display = 'flex';
-  lastUiSecond = lastUiDuration = lastUiState = -1;
-  transport.style.display = 'flex'; watch.className = 'with-transport';
   voice.open(audioUrl, startAt);
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
-    playerVars: { autoplay: 1, controls: isTVApp ? 0 : 1, disablekb: isTVApp ? 1 : 0, rel: 0, playsinline: 1, fs: 0, start: startAt },
+    playerVars: { autoplay: 1, controls: 1, disablekb: 0, rel: 0, playsinline: 1, fs: 1, start: startAt },
     events: {
-      onReady: function (e) { if (generation !== playerGeneration) return; e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo(); if (isTVApp) { var frame = e.target.getIframe(); if (frame) frame.setAttribute('tabindex', '-1'); pauseButton.focus(); } else if (resuming) pauseButton.focus(); else timeline.focus(); },
+      onReady: function (e) {
+        if (generation !== playerGeneration) return;
+        e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo();
+      },
       onStateChange: function (e) {
         if (generation !== playerGeneration) return;
-        states = (states + ' ' + e.data).slice(-30);
-        if (e.data === 1 && pendingSeek !== null) seekPlaybackStarted = true;
-        if (isTVApp && e.data === 1 && document.activeElement === e.target.getIframe()) pauseButton.focus();
-        videoLoading.style.display = e.data === 1 || e.data === 2 || e.data === 0 ? 'none' : 'flex';
-        videoLoadingText.textContent = 'Загружаем видео…';
-        if (e.data === 0 && current && pendingSeek === null) { saveTime(current.id, 0); close(true); }
+        if (e.data === 0 && current) { saveTime(current.id, 0); close(true); }
       },
-      onError: function (e) { if (generation !== playerGeneration) return; playerError = 'YouTube ' + e.data; videoLoading.style.display = 'flex'; videoLoadingText.textContent = 'Не удалось загрузить видео: ' + playerError; }
+      onError: function (e) {
+        if (generation !== playerGeneration) return;
+        playerError = 'YouTube ' + e.data;
+      }
     }
   });
 }
 
 function close(ended) {
   if (!ended && current && player && player.getCurrentTime) saveTime(current.id, player.getCurrentTime() || 0);
-  requestSerial++; playerGeneration++; clearTimeout(pollTimer); clearTimeout(restartTimer); currentAudioUrl = '';
+  requestSerial++; playerGeneration++; clearTimeout(pollTimer);
   watching = false; current = null; voice.close();
   if (player && player.destroy) player.destroy();
   player = null;
   if (!document.getElementById('player')) {
-    var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, info);
+    var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, waiting);
   }
   watch.style.display = 'none'; waiting.style.display = 'none'; document.body.style.overflow = '';
-  transport.style.display = 'none'; videoLoading.style.display = 'none'; watch.className = ''; remoteSeeking = draggingTimeline = false; pendingSeek = null; timeline.className = ''; document.getElementById('seek-hint').style.display = 'none';
   focusItem(focused);
 }
+
 document.getElementById('wait-back').onclick = function () { close(false); };
 
-function toggle() { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); }
-function seekToTime(target) {
-  if (!player || !player.seekTo || !videoDuration) return;
-  pendingSeek = Math.max(0, Math.min(videoDuration - 1, target));
-  pendingSeekUntil = Date.now() + 25000; seekPlaybackStarted = false;
-  elapsedLabel.textContent = timeLabel(pendingSeek);
-  setTimelineValue(Math.round(pendingSeek / videoDuration * 1000));
-  voice.stop();
-  videoLoadingText.textContent = 'Переходим к выбранному времени…'; videoLoading.style.display = 'flex';
-  if (isTVApp && current) {
-    restartTVPlayer(pendingSeek);
-  } else {
-    player.seekTo(pendingSeek, true);
-    player.playVideo();
-  }
-}
-function restartTVPlayer(target) {
-  var video = current, audio = currentAudioUrl, serial = requestSerial;
-  // Release the old HTML5 player before constructing a fresh iframe.
-  playerGeneration++;
-  var previousPlayer = player; player = null;
-  if (previousPlayer && previousPlayer.destroy) previousPlayer.destroy();
-  var remaining = document.getElementById('player');
-  if (remaining && remaining.parentNode) remaining.parentNode.removeChild(remaining);
-  var host = document.createElement('div'); host.id = 'player'; watch.insertBefore(host, watch.firstChild);
-  startAt = Math.floor(target); saveTime(video.id, startAt);
-  clearTimeout(restartTimer);
-  restartTimer = setTimeout(function () {
-    if (!watching || requestSerial !== serial || current !== video) return;
-    startPlayback(video, audio, true);
-  }, 600);
-}
-function seek(d) {
-  var base = pendingSeek !== null && Date.now() < pendingSeekUntil ? pendingSeek : player.getCurrentTime();
-  seekToTime(base + d);
-}
-function timeLabel(value) {
-  value = Math.max(0, Math.floor(value || 0));
-  return Math.floor(value / 60) + ':' + ('0' + value % 60).slice(-2);
-}
-function setTimelineValue(value) {
-  timeline.value = Math.max(0, Math.min(1000, Number(value) || 0));
-  var percent = timeline.value / 10 + '%';
-  document.getElementById('timeline-fill').style.width = percent;
-  document.getElementById('timeline-thumb').style.left = percent;
-  timeline.setAttribute('aria-valuenow', Math.round(timeline.value));
-}
-function finishSeek(confirm) {
-  if (confirm) ignoreConfirmUntil = Date.now() + 600;
-  if (confirm) seekToTime(Number(timeline.value) / 1000 * videoDuration);
-  remoteSeeking = draggingTimeline = false;
-  timeline.className = '';
-  document.getElementById('seek-hint').style.display = 'none';
-  lastUiSecond = -1;
-  pauseButton.focus();
-}
-function previewSeek(delta) {
-  if (!videoDuration) return;
-  if (!remoteSeeking) {
-    var base = pendingSeek !== null ? pendingSeek : player.getCurrentTime();
-    setTimelineValue(base / videoDuration * 1000);
-  }
-  remoteSeeking = draggingTimeline = true;
-  timeline.className = 'editing';
-  document.getElementById('seek-hint').style.display = 'block';
-  setTimelineValue(Number(timeline.value) + delta / videoDuration * 1000);
-  elapsedLabel.textContent = timeLabel(timeline.value / 1000 * videoDuration);
-}
-timeline.onkeydown = function (e) {
-  var k = e.keyCode;
-  if (k === LEFT || k === RIGHT) {
-    if (remoteSeeking) previewSeek(k === LEFT ? -15 : 15);
-    else if (k === LEFT) pauseButton.focus();
-    else document.getElementById('video-back').focus();
-  }
-  else if (k === OK) { if (Date.now() < ignoreConfirmUntil) {} else if (remoteSeeking) finishSeek(true); else previewSeek(0); }
-  else if (BACK.indexOf(k) >= 0 || k === UP || k === DOWN) finishSeek(false);
-  else return;
-  e.preventDefault(); e.stopPropagation();
-};
-function pointTimeline(e) {
-  var point = e.touches && e.touches.length ? e.touches[0] : e;
-  var rect = document.getElementById('timeline-track').getBoundingClientRect();
-  if (!rect.width) return;
-  draggingTimeline = true;
-  setTimelineValue((point.clientX - rect.left) / rect.width * 1000);
-  elapsedLabel.textContent = timeLabel(timeline.value / 1000 * videoDuration);
-}
-function startPointSeek(e) { if (!videoDuration) return; remoteSeeking = false; timeline.focus(); pointTimeline(e); e.preventDefault(); }
-timeline.addEventListener('mousedown', startPointSeek);
-timeline.addEventListener('touchstart', startPointSeek);
-document.addEventListener('mousemove', function (e) { if (draggingTimeline && !remoteSeeking) pointTimeline(e); });
-document.addEventListener('touchmove', function (e) { if (draggingTimeline && !remoteSeeking) pointTimeline(e); });
-document.addEventListener('mouseup', function () { if (draggingTimeline && !remoteSeeking) finishSeek(true); });
-document.addEventListener('touchend', function () { if (draggingTimeline && !remoteSeeking) finishSeek(true); });
-document.getElementById('video-back').onclick = function () { close(false); };
-document.getElementById('video-pause').onclick = function () { if (Date.now() >= ignoreConfirmUntil && player && player.getPlayerState) toggle(); };
-
-// The YouTube player supplies the clock; translation follows pauses and seeks.
+// Observe YouTube's native controls; translation follows its clock.
 setInterval(function () {
   if (!watching || !player || !player.getPlayerState) return;
   var state = player.getPlayerState();
   var t = player.getCurrentTime() || 0;
-  var duration = player.getDuration ? player.getDuration() || 0 : 0;
-  if (duration > 0) videoDuration = duration;
-  if (pendingSeek !== null && seekPlaybackStarted && state === 1 && Math.abs(t - pendingSeek) < 10) {
-    pendingSeek = null; frozen = 0; lastVideo = -1;
-  }
-  if (pendingSeek !== null && Date.now() >= pendingSeekUntil) {
-    pendingSeek = null;
-    videoLoadingText.textContent = 'Видео не ответило на перемотку. Нажмите Назад и откройте выпуск снова.';
-    videoLoading.style.display = 'flex';
-  }
-  var shownTime = pendingSeek !== null ? pendingSeek : t;
-  if (lastUiDuration !== Math.floor(duration)) {
-    lastUiDuration = Math.floor(duration);
-    durationLabel.textContent = timeLabel(duration);
-  }
-  if (!draggingTimeline && lastUiSecond !== Math.floor(shownTime)) {
-    lastUiSecond = Math.floor(shownTime); setTimelineValue(videoDuration ? Math.round(shownTime / videoDuration * 1000) : 0);
-    elapsedLabel.textContent = timeLabel(shownTime);
-  }
-  if (lastUiState !== state) { lastUiState = state; pauseButton.textContent = state === 1 ? 'Ⅱ' : '▶'; }
   frozen = t === lastVideo ? frozen + 1 : 0; lastVideo = t;
   var running = state === 1 && t > 0 && frozen < 3;
-  if (running && player.getVolume() !== ORIGINAL_VOLUME) player.setVolume(ORIGINAL_VOLUME);
-  voice.follow(pendingSeek !== null ? pendingSeek : t, running && pendingSeek === null);
+  voice.follow(t, running);
   if (running && ++ticks % 20 === 0) saveTime(current.id, t);
-  var err = playerError || voice.error;
-  info.style.display = err || Date.now() < infoUntil ? 'block' : 'none';
-  if (info.style.display !== 'none') info.textContent = 'Видео: ' + (running ? 'идёт' : 'стоит') + ', ' + t.toFixed(1) + ' с\n' +
-    'Перевод: ' + (voice.active ? 'идёт' : 'стоит') + ', ' + voice.time().toFixed(1) + ' с, ' + voice.state() + '\n' +
-    'Подстроек: ' + voice.fixes + ', оригинал: ' + player.getVolume() + '%\n' +
-    'Состояния:' + states + '\n' + version + ', версия 5' + (err ? '\nОшибка: ' + err : '');
 }, 250);
 
 document.addEventListener('keydown', function (e) {
@@ -468,23 +327,9 @@ document.addEventListener('keydown', function (e) {
     return;
   }
   voice.unlock();
-  if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); return; }
-  if (!player || !player.getPlayerState) return;
-  if (k === 9) return;
-  if (k === OK && Date.now() < ignoreConfirmUntil) { e.preventDefault(); return; }
-  if (k === OK && (e.target === document.getElementById('video-back') || e.target === pauseButton)) { e.preventDefault(); e.target.click(); return; }
-  if (k === OK || PLAY_PAUSE.indexOf(k) >= 0) toggle();
-  else if (k === PLAY) player.playVideo();
-  else if (k === PAUSE) player.pauseVideo();
-  else if (k === LEFT || k === RIGHT) {
-    var controls = [document.getElementById('video-back'), pauseButton, timeline];
-    var selectedControl = controls.indexOf(document.activeElement);
-    if (selectedControl < 0) selectedControl = 1;
-    controls[Math.max(0, Math.min(controls.length - 1, selectedControl + (k === LEFT ? -1 : 1)))].focus();
-  }
-  else if (k === UP || k === DOWN) timeline.focus();
-  else return;
-  e.preventDefault();
+  if (BACK.indexOf(k) >= 0) { e.preventDefault(); close(false); }
+  // All playback and seek keys belong to the native YouTube player.
+
 });
 
 document.getElementById('fullscreen').onclick = function () {
