@@ -8,6 +8,36 @@ const endpoint = `https://tv-translate-api.example.workers.dev/translate?id=${vi
 const env = { TV_DISPATCH_TOKEN: "test-token" };
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
 
+test("Cloudflare timer dispatches a check with automatic translation enabled", async () => {
+  const original = globalThis.fetch;
+  const dispatches = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes("/runs?")) return json({ workflow_runs: [{ status: "completed" }] });
+    assert(String(url).endsWith("/dispatches"));
+    assert.equal(options.headers["User-Agent"], "tv-translate-gateway");
+    assert.equal(options.headers.Authorization, "Bearer test-token");
+    dispatches.push(JSON.parse(options.body));
+    return new Response(null, { status: 204 });
+  };
+  try {
+    await worker.scheduled({}, env);
+    assert.deepEqual(dispatches, [{ ref: "main", inputs: { auto_translate: true } }]);
+  } finally { globalThis.fetch = original; }
+});
+
+test("Cloudflare timer does not accumulate jobs while a previous check is active", async () => {
+  const original = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests++;
+    return json({ workflow_runs: [{ status: "queued" }] });
+  };
+  try {
+    await worker.scheduled({}, env);
+    assert.equal(requests, 1);
+  } finally { globalThis.fetch = original; }
+});
+
 test("one click dispatches only the selected catalog video", async () => {
   const original = globalThis.fetch;
   const calls = [];

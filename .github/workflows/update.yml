@@ -12,6 +12,11 @@ on:
         description: 'Video ID to translate; leave empty to refresh the catalog'
         required: false
         type: string
+      auto_translate:
+        description: 'Check both channels and translate new uploads automatically'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -53,13 +58,14 @@ jobs:
           TRANSLATE_API_URL: ${{ vars.TRANSLATE_API_URL }}
           VIDEO_ID: ${{ inputs.video_id }}
           EVENT_NAME: ${{ github.event_name }}
+          AUTO_TRANSLATE: ${{ inputs.auto_translate }}
         shell: bash
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -n "$VIDEO_ID" ]; then
             node update.mjs "--one=$VIDEO_ID"
-          elif [ "$EVENT_NAME" = "schedule" ]; then
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$AUTO_TRANSLATE" = "true" ]; then
             node update.mjs --auto
           else
             node update.mjs

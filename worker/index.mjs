@@ -87,6 +87,20 @@ function state(id, runs) {
 }
 
 export default {
+  async scheduled(_event, env) {
+    // Dispatch events start promptly even when GitHub's own cron is delayed.
+    const recent = await github(`${WORKFLOW}/runs?per_page=20`, env);
+    if ((recent.workflow_runs || []).some((run) => run.status !== "completed")) {
+      console.log("Catalog update already queued or running");
+      return;
+    }
+    await github(`${WORKFLOW}/dispatches`, env, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs: { auto_translate: true } })
+    });
+    console.log("Automatic catalog and translation check dispatched");
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return json({});
