@@ -62,13 +62,13 @@ html,body{background:#0c0e12;color:#f3f4f7;font-size:20px}body{background:radial
   <div class="footer-hint"><div><span>↑ ↓ ← →</span> Навигация</div><div><span>OK</span> Смотреть</div><div><span>Назад</span> К выпускам</div></div>
 </main>
 
-<div id="watch"><div id="player"></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2>Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div></div>
+<div id="watch"><div id="player"></div><div id="waiting"><span class="loading-ring" aria-hidden="true"></span><h2 id="wait-title">Готовим перевод</h2><p id="wait-message" role="status"></p><button id="wait-back" type="button">Назад к видео</button></div></div>
 <script>window.TRANSLATE_API_URL = '';</script>
-<script src="voice.js?v=4"></script>
+<script src="voice.js?v=5"></script>
 <!-- ES5 JavaScript for older TV browsers. -->
 <script>
 var CHANNELS = ['Mat Armstrong', 'Mat Armstrong MK2'];
-var ORIGINAL_VOLUME = 12;
+var ORIGINAL_VOLUME = 5;
 var OK = 13, LEFT = 37, UP = 38, RIGHT = 39, DOWN = 40;
 var BACK = [8, 27, 461, 10009], PLAY_PAUSE = [32, 10252], PLAY = 415, PAUSE = 19;
 var voice = new Voice();
@@ -220,6 +220,7 @@ function open(v) {
   watch.style.display = 'block'; document.body.style.overflow = 'hidden';
   waiting.className = ''; waiting.style.display = 'block';
   document.getElementById('wait-back').focus();
+  document.getElementById('wait-title').textContent = 'Готовим перевод';
   waitMessage.textContent = 'Проверяем, есть ли готовая озвучка…';
   voice.unlock();
   var check = new XMLHttpRequest();
@@ -255,14 +256,31 @@ function handleTranslation(v, serial, err, result) {
 
 function startPlayback(v, audioUrl) {
   var generation = ++playerGeneration;
-  waiting.style.display = 'none';
-  voice.open(audioUrl, startAt);
+  var serial = requestSerial;
+  waiting.className = ''; waiting.style.display = 'block';
+  document.getElementById('wait-title').textContent = 'Загружаем озвучку';
+  waitMessage.textContent = 'Видео начнётся после полной загрузки звуковой дорожки.';
+  voice.open(audioUrl, startAt, function (err) {
+    if (serial !== requestSerial || generation !== playerGeneration || !watching) return;
+    if (err) { waiting.className = 'failed'; waitMessage.textContent = err.message + '. Нажмите «Назад» и попробуйте снова.'; return; }
+    document.getElementById('wait-title').textContent = 'Запускаем видео';
+    waitMessage.textContent = 'Озвучка полностью загружена. Подключаем плеер YouTube…';
+    createVideoPlayer(v, generation);
+  }, function (loaded, total) {
+    if (serial !== requestSerial || generation !== playerGeneration) return;
+    if (total && loaded >= total) waitMessage.textContent = 'Озвучка загружена. Подготавливаем звук…';
+    else waitMessage.textContent = total ? 'Загрузка озвучки: ' + Math.floor(loaded / total * 100) + '%' : 'Загружено ' + (loaded / 1024 / 1024).toFixed(1) + ' МБ';
+  });
+}
+
+function createVideoPlayer(v, generation) {
   player = new YT.Player('player', {
     width: '100%', height: '100%', videoId: v.id,
     playerVars: { autoplay: 1, controls: 1, disablekb: 0, rel: 0, playsinline: 1, fs: 1, start: startAt },
     events: {
       onReady: function (e) {
         if (generation !== playerGeneration) return;
+        waiting.style.display = 'none';
         e.target.setVolume(ORIGINAL_VOLUME); e.target.playVideo();
       },
       onStateChange: function (e) {
